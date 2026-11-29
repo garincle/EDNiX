@@ -109,7 +109,7 @@ def figure4(res, inp, paper_dir=None):
                         "c_residual_similarity", "d_heldout_and_harmonisation"))
     _try("4a", ff4.fig4b, ctx, pr, pa)
     _try("4b", pp4.panel_b, ph, pb)
-    _try("4c", pp4.panel_c, ctx, pr, f["sib"]["sibling"], pc)
+    _try("4c", pp4.panel_c, ctx, pr, pc)
     _try("4d", pp4.panel_d, f["ho"], f["am"], pd_)
     base = pst.out_base("figure4", paper_dir)
     ps.compose_images([_png(pa), _png(pb), _png(pc), _png(pd_)], base,
@@ -217,7 +217,7 @@ def supp12(res, inp, paper_dir=None):
     pr = f["pr"]
     pa, pb = (_panel("supp12", n, paper_dir) for n in ("a_proximity_rows", "b_raw_similarity"))
     _try("S12a", fsp.f16b_proximity_rows, pr["D"], pr["dist"], c["species_of_label"],
-         res["draw"]["sibling"], pa)
+         res["draw"]["sibling"], pa, show_p=False)
     _try("S12b", pp4.supp12_matrix, f["ctx"], pr, pb)
     base = pst.out_base("supp12", paper_dir)
     ps.compose_images([_png(pa), _png(pb)], base, layout=[[0, 1]], letters="ab")
@@ -271,7 +271,7 @@ def stable1(res, inp, paper_dir=None):
 def run(results, inputs, paper_dir=None):
     """Draw every figure of `results` (output of paper_stats.run)."""
     out = {}
-    for s in pst.SECTIONS:
+    for s in pst.SECTIONS + pst.RETIRED:
         if s not in results:
             continue
         print(f"\n{'=' * 70}\n  figure: {pst.FOLDER[s]}\n{'=' * 70}")

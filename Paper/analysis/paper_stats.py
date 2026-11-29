@@ -40,6 +40,7 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
   supp13    scores and arousal state        selection scores; r with the criterion by state;
                                             units kept per state
   supp14    run dispersion and QC           SD of r with the kept map; QC meta-analysis
+  (retired 2026-11-29, not in SECTIONS, runnable by name:)
   supp15    FDG profile similarity          pairs of subjects by class, label-permutation test
   supp16    awake vs anaesthetised          per state (datasets with both): n runs / animals,
                                             r between state profiles, animal-pair r (descriptive)
@@ -78,7 +79,9 @@ FIG4_PROFILES = "all"
 
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp8", "supp9", "supp10", "supp11", "supp12",
-            "supp13", "supp14", "supp15", "supp16", "stable1")
+            "supp13", "supp14", "stable1")
+# Removed from the paper on 2026-11-29 (Clément); still runnable by name: run(("supp15",))
+RETIRED = ("supp15", "supp16")
 FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               figure4="Figure_4", figure5="Figure_5", figure6="Figure_6", supp1="Supp_Fig_01",
               supp2="Supp_Fig_02", supp3="Supp_Fig_03", supp4="Supp_Fig_04",
@@ -741,8 +744,8 @@ def run(sections=SECTIONS, inputs=None, paper_dir=None, write_files=True):
     inp = inputs or Inputs()
     out = {}
     for s in sections:
-        if s not in SECTIONS:
-            raise KeyError(f"unknown section {s!r}; one of {SECTIONS}")
+        if s not in SECTIONS + RETIRED:
+            raise KeyError(f"unknown section {s!r}; one of {SECTIONS + RETIRED}")
         print(f"\n{'=' * 70}\n  statistics: {FOLDER[s]}\n{'=' * 70}")
         try:
             out[s] = globals()[s](inp)

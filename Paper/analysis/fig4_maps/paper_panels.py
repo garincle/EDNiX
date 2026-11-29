@@ -10,7 +10,7 @@ paper_stats and paper_figures, 2026-11-29). One key message:
   c  each species has its signature, reproducible across sites: dataset x dataset
      similarity of the residuals (scale centred on 0, same-species blocks framed); the
      sibling test (nearest dataset of the same species, null = species labels shuffled
-     over datasets) is written under the matrix
+     over datasets) is in the tables and the legend, not on the figure
   d  the selection is not circular and harmonises: held-out split-half test (runs chosen
      on half of the regions, measured on the other half, vs random runs of the same
      number) | amplitude ratio same / between species, selected vs random runs
@@ -43,8 +43,8 @@ def panel_b(ph, out, width_mm=75, height_mm=62):
             ax.text(0.02, 0.98 - 0.13 * j, f"{lab}: K = {k:.2f}, {ff4._ptxt(p)}", color=color,
                     fontsize=FS - 0.2, va="top", transform=ax.transAxes, bbox=ff4._BOX)
         ax.set_ylim(0, ax.get_ylim()[1] * 1.35)
-        ax.set_xlabel("Multivariate K (Adams 2014)")
-        ax.set_ylabel("Density (7! species permutations)")
+        ax.set_xlabel("Multivariate K")
+        ax.set_ylabel("Density")
         return ff4._save(fig, out)
 
 
@@ -65,15 +65,9 @@ def _matrix(D, sol, out, width_mm=90, height_mm=96, side=62.0, diverging=False, 
         return ff4._save(fig, out)
 
 
-def _sibling_note(s):
-    return (f"nearest dataset of the same species: {s['hits']}/{s['n_sibling']} datasets "
-            f"(label shuffles: median {s['null_hits_median']:.0f}, {ff4._ptxt(s['p_hits'])})")
-
-
-def panel_c(ctx, pr, sib, out):
-    """Residual similarity of the all-runs maps + sibling test of the SAME profiles."""
-    return _matrix(pr["D_res"], ctx.c["species_of_label"], out, diverging=True,
-                   note=_sibling_note(sib[("all runs", "res")]))
+def panel_c(ctx, pr, out):
+    """Residual similarity of the all-runs maps (sibling test: tables and legend)."""
+    return _matrix(pr["D_res"], ctx.c["species_of_label"], out, diverging=True)
 
 
 MEASURES = (("rel", "Run-to-run r\nwithin dataset"),
@@ -112,6 +106,7 @@ def panel_d(ho, am, out, width_mm=183, height_mm=52):
         _heldout_axis(ax, ho, sol_color)
         ff4._ratio_panel(ax2, am, "")
         ax2.set_xlabel("Amplitude difference, same / between species")
+        ax2.set_ylabel("Density")
         fig.subplots_adjust(bottom=0.3, top=0.85)
         return ff4._save(fig, out)
 
