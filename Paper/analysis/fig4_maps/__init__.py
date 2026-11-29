@@ -1,14 +1,13 @@
-"""Figure 4 (new layout, 2026-11-27) and its supplements computed on the 3D group maps.
+"""Figure 4 of the paper (sections figure4 / supp14 of paper_stats and paper_figures),
+computed on the 3D group maps of one finished selection.
 
-  4a  phylogenetic signal of the all-runs maps (P80/P20 profile, retrosplenial seed):
-      K_mult and Mantel, exact P over the 7! species permutations
-  4b  common profile + dataset profiles (all-runs maps by default, option: selected)
-  4c  dataset x dataset similarity, raw and LOSO residual
-  harmonisation: amplitude per dataset and within / between species amplitude ratio,
-      seed maps and correlation matrices, with its size null
-  supplements: selected vs random (3D maps and run-vector mean), noise bins (K,
-      identifiability, trend), amplitude-aware phylogeny, surfaces per group
+  data.py          run table, Fisher-z run maps, scores
+  stats.py         K_mult (species and dataset tips), sibling test, amplitude ratio
+  analyses.py      Context, phylogeny, profiles, dataset_leaf_k, siblings, amplitude
+                   (noise_bins / matrices: used only by the archived exploration runner)
+  paper_panels.py  panels b-d of Figure 4 and Supp. Fig. 14
+  figures.py       shared drawing helpers (and the archived exploration figures)
 
-Entry point: run.py (python -m Paper.analysis.fig4_maps.run ROOT OUT_DIR); the full night
-run for one invariance value is Paper/run_selection/run_final.py.
+Exploration of Nov 2026 (Mantel, selected vs random phylogeny, noise bins, amplitude
+phylogeny, map vs profile): Paper/analysis/archive/fig4_exploration.
 """

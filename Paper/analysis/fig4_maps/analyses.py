@@ -390,3 +390,73 @@ def matrices(ctx, n_draws=1000):
     L("\n  amplitude (RMS of the edge Fisher z) per dataset")
     L(out["amp"].to_string(float_format=lambda x: f"{x:.3f}"))
     return out
+
+
+# ── Fig. 4 b-e (2026-11-29): species fingerprints across datasets ───────────────────────
+EPS_MYA = (1.0, 5.0, 10.0)
+
+
+def dataset_leaf_k(ctx, ph, n_perm=9999, eps=EPS_MYA):
+    """K_mult with the DATASETS as tips (polytomy of branches eps Mya per species):
+    unlike the species-mean K, it is lowered by the disagreement of the datasets of a
+    species, so a selection that makes them agree raises it. Raw z profiles and residuals
+    vs the LOSO common profile; all runs / selected (P: dataset permutations) and selected
+    vs the random draws of phylogeny() (same runs per dataset; size control)."""
+    L, sp = ctx.log, ctx.sp_of_ds
+    ds_ = list(ctx.sets)
+    sp_list = [sp[d] for d in ds_]
+    C0 = {e: fs.dataset_cov(sp_list, ctx.sps, ctx.Cphy, e) for e in eps}
+
+    def Y(P, kind):
+        if kind == "raw":
+            return np.vstack([P[d] for d in ds_])
+        return np.vstack([fs.resid(P[d], ph["Cs"][sp[d]]) for d in ds_])
+
+    rng = np.random.default_rng(SEED + 31)
+    rows = []
+    L(f"\n== K_mult with the datasets as tips ({len(ds_)} tips, polytomy per species, "
+      f"branch eps Mya; {n_perm} tip permutations; size control = {len(ph['draws'])} random draws)")
+    L(f"  {'profiles':<10}{'eps':>5}{'all runs (P)':>18}{'selected (P)':>18}"
+      f"{'random med [5-95]':>24}{'sel vs rand P':>15}")
+    out = {}
+    for kind in ("raw", "resLOSO"):
+        for e in eps:
+            C = C0[e]
+            ka, pa, _ = fs.kmult_perm(Y(ph["P_all"], kind), C, n_perm, rng)
+            ks, ps_, _ = fs.kmult_perm(Y(ph["P_sel"], kind), C, n_perm, rng)
+            kr = np.array([fs.kmult_cov(Y(P, kind), C) for P in ph["draw_profiles"]])
+            p_size = fs.p_high(kr, ks) if len(kr) else np.nan
+            out[(kind, e)] = dict(all=(ka, pa), selected=(ks, ps_), random=kr, p_size=p_size)
+            med = (f"{np.median(kr):>+10.3f} [{np.percentile(kr, 5):+.3f}, "
+                   f"{np.percentile(kr, 95):+.3f}]") if len(kr) else f"{'-':>24}"
+            L(f"  {kind:<10}{e:>5g}{ka:>+9.3f} ({pa:.4f}){ks:>+11.3f} ({ps_:.4f}){med}"
+              f"{p_size:>11.3f}")
+            rows.append(_row("K dataset tips", "all runs", f"K_{kind}_eps{e:g}", ka, pa))
+            rows.append(_row("K dataset tips", "selected", f"K_{kind}_eps{e:g}", ks, ps_,
+                             kr if len(kr) else None))
+    return dict(res=out, eps=tuple(eps), table=pd.DataFrame(rows))
+
+
+def siblings(ctx, ph, n_perm=9999):
+    """Reproducibility across sites: sibling hits (datasets whose most similar other
+    dataset is of their own species) and the gap r same species - r between species,
+    of the all-runs and selected dataset profiles (raw and LOSO residual); null =
+    species labels shuffled over the datasets (counts per species kept)."""
+    L, sp_ds = ctx.log, ctx.sp_of_ds
+    rng = np.random.default_rng(SEED + 41)
+    rows, out = [], {}
+    L(f"\n== reproducibility across sites: sibling test of the 3D-map dataset profiles "
+      f"(null: species labels shuffled over datasets, {n_perm} permutations)")
+    for pool, P in (("all runs", ph["P_all"]), ("selected", ph["P_sel"])):
+        for kind in ("raw", "res"):
+            prof = P if kind == "raw" else {d: fs.resid(P[d], ph["Cs"][sp_ds[d]]) for d in P}
+            s = fs.sibling_test(prof, sp_ds, n_perm, rng)
+            out[(pool, kind)] = s
+            L(f"  {pool:<9} {kind:<4} sibling hits {s['hits']}/{s['n_sibling']} (null median "
+              f"{s['null_hits_median']:.0f}, P {s['p_hits']:.4f}); gap same - between "
+              f"{s['gap']:+.3f} (P {s['p_gap']:.4f})")
+            rows.append(dict(analysis="sibling", group=pool, measure=f"hits_{kind}",
+                             value=s["hits"], n=s["n_sibling"], p_perm=s["p_hits"]))
+            rows.append(dict(analysis="sibling", group=pool, measure=f"gap_{kind}",
+                             value=s["gap"], p_perm=s["p_gap"]))
+    return dict(sibling=out, table=pd.DataFrame(rows))

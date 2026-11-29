@@ -1,4 +1,5 @@
-"""New Figure 4 (Paper/analysis/fig4_maps) end to end on synthetic run maps: real
+"""Paper Figure 4 and Supp. Fig. 14 (paper_stats / paper_figures sections figure4, supp14,
+computed by Paper/analysis/fig4_maps) end to end on synthetic run maps: real
 profiling (profiles.compute_region_profile, percentiles P80/P20), real statistics and
 drawing, no AFNI / wb_command. 10 datasets of the 7 paper species, 14 runs each."""
 import os
@@ -48,7 +49,8 @@ def _build(tmp, monkeypatch):
     sp_pat = {s: base + rng.normal(0, 0.15, len(regions)) for s in sorted({s for _, s in SPECIES})}
     vox_reg = (atlas - 1) // 2
     c = dict(cfg=dict(VALUE_COL=value_col, ZSCORE="scale", ATLAS_LEVEL=3,
-                      REFERENCE_SPECIES="Human", SURFACE_COMMON_PCT=90.0),
+                      REFERENCE_SPECIES="Human", SURFACE_COMMON_PCT=90.0,
+                      N_PERM_PHYLOGENY=200),
              species_of_label={l: s for l, s in SPECIES}, common=common,
              divergence=dict(fa.DIVERGENCE_TIME_MYA), region_mask=np.ones(len(common), bool),
              profiles_by_label={}, members_by_label={}, selected_units={}, final_criterion={},
@@ -92,33 +94,71 @@ def _build(tmp, monkeypatch):
     return c
 
 
-def test_fig4_maps_end_to_end(tmp_path, monkeypatch):
+def test_paper_figure4_and_supp14(tmp_path, monkeypatch):
     pytest.importorskip("matplotlib")
-    from Paper.analysis.fig4_maps import run as f4run
+    from Paper.analysis import paper_stats as pst
+    from Paper.analysis import paper_figures as pfg
     os.makedirs(tmp_path / "data")
     c = _build(str(tmp_path / "data"), monkeypatch)
-    out = str(tmp_path / "Figure4_maps")
-    res = f4run.run(c, out, pool="all", n_draws=4, n_perm=2, amp_draws=20, n_bins=3,
-                    do_matrices=False, do_surfaces=False, title="synthetic")
-    for f in ("Figure4.png", "Figure4.pdf", "Figure4_harmonisation.png",
-              "Supp_Figure4_noise_bins.png", "Supp_Figure4_bins_profiles.png",
-              "Figure4_stats.xlsx", "Figure4_stats.txt"):
-        assert os.path.isfile(os.path.join(out, f)), f
-    ph = res["phylogeny"]
-    t = ph["table"]
+    monkeypatch.setattr(pst, "FIG4_DRAWS", 4)
+    monkeypatch.setattr(pst, "FIG4_AMP_DRAWS", 20)
+    inp = pst.Inputs()
+    inp._cache["fmri"] = c
+    out = str(tmp_path / "Paper")
+    res = pst.run(("figure4", "supp14"), inp, paper_dir=out)
+    figs = pfg.run(res, inp, paper_dir=out)
+    for sec, folder in (("figure4", "Figure_4"), ("supp14", "Supp_Fig_14")):
+        assert figs.get(sec), sec
+        for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
+            assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)
+    for p in ("a_common_profile_and_datasets", "b_phylogenetic_signal", "c_residual_similarity",
+              "d_reproducibility_harmonisation"):
+        assert os.path.isfile(os.path.join(out, "Figure_4", "panels", p + ".png")), p
+    f = inp.fig4()
+    t = f["ph"]["table"]
     a = t[(t.analysis == "3D maps") & (t.group == "all runs")].set_index("measure")
-    assert set(a.index) == {"K_raw", "K_resLOSO", "M_raw", "M_res", "M_resLOSO", "M_align"}
-    assert a["p_species"].between(1 / 5040 - 1e-9, 1).all()
+    assert a.loc["K_raw", "p_species"] >= 1 / 5040 - 1e-9
     # the all-runs profile rebuilt from the run maps is the stored all-runs map profile
-    txt = open(os.path.join(out, "Figure4_stats.txt")).read()
-    assert "r = 1.0000" in txt
-    # every dataset has a sibling-free / sibling profile; 4b uses the all-runs maps
-    assert res["profiles"]["pool"] == "all" and len(res["profiles"]["vecs"]) == len(SPECIES)
-    am = res["amplitude"]
-    assert np.isfinite(am["ratio"]["all"]) and np.isfinite(am["ratio"]["selected"])
-    assert am["rat_sel"].shape == (20,)
-    sheets = pd.read_excel(os.path.join(out, "Figure4_stats.xlsx"), sheet_name=None)
-    assert {"phylogeny_3D", "noise_bins", "amplitude_seed", "amplitude_per_dataset"} <= set(sheets)
+    assert "r = 1.0000" in "\n".join(f["ctx"].log.lines)
+    s = f["sib"]["sibling"][("all runs", "res")]
+    assert s["n_sibling"] == 6 and 0 < s["p_hits"] <= 1 and len(s["null_hits"]) == 9999
+    dk = f["dk"]["res"][("resLOSO", 1.0)]
+    assert np.isfinite(dk["all"][0]) and dk["random"].shape == (4,)
+    assert np.isfinite(f["am"]["ratio"]["selected"])
+    sheets = pd.read_excel(os.path.join(out, "Figure_4", "Figure_4_stats.xlsx"), sheet_name=None)
+    assert {"b_phylogeny", "d_sibling", "d_amplitude_ratio"} <= set(sheets)
+
+
+def test_sibling_test_null():
+    """Strong species structure: every dataset's nearest is its sibling, P small; no
+    structure: P large."""
+    from Paper.analysis.fig4_maps import stats as fs
+    rng = np.random.default_rng(1)
+    sp = {d: s for d, s in enumerate([0, 0, 1, 1, 2, 2, 3, 4, 5, 6])}
+    base = {s: rng.normal(0, 1, 30) for s in range(7)}
+    prof = {d: base[s] + rng.normal(0, 0.2, 30) for d, s in sp.items()}
+    r = fs.sibling_test(prof, sp, 2000, rng)
+    assert r["hits"] == 6 and r["p_hits"] < 0.01 and r["gap"] > 0.5
+    noise = {d: rng.normal(0, 1, 30) for d in sp}
+    assert fs.sibling_test(noise, sp, 2000, rng)["p_hits"] > 0.05
+
+
+def test_dataset_tip_k_rewards_agreement():
+    """K with the datasets as tips is higher when the datasets of a species agree."""
+    from Paper.analysis.fig4_maps import stats as fs
+    from Paper.analysis.fmri_fingerprints import phylo
+    sps = phylo.order_species(["Dog", "Macaque", "Rat", "Mouse", "Marmoset", "Mouselemur",
+                               "Human"])
+    _, C = phylo.phylo_matrices(sps)
+    tips = sps + ["Macaque", "Marmoset", "Human"]
+    Ct = fs.dataset_cov(tips, sps, C, 1.0)
+    rng = np.random.default_rng(0)
+    L = np.linalg.cholesky(C)
+    Ysp = L @ rng.normal(0, 1, (len(sps), 20))
+    Y = np.vstack([Ysp[sps.index(s)] for s in tips])
+    k_agree = fs.kmult_cov(Y + rng.normal(0, 0.5, Y.shape), Ct)
+    k_noisy = fs.kmult_cov(Y + rng.normal(0, 8.0, Y.shape), Ct)
+    assert k_agree > k_noisy
 
 
 def test_selected_option(tmp_path, monkeypatch):

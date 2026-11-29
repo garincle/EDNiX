@@ -10,10 +10,8 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
   figure1  atlas surfaces + hierarchy (sunburst)          library/figure1_surfaces.py, atlas_sunburst.py
   figure2  cortical morphometry, level 2                  library/morphometry_figure.py
   figure3  longitudinal morphometry, association cortex   library/longitudinal.py
-  figure4  a common profile + datasets over their LOSO consensus, b selection vs random runs
-           (noise), c dataset similarity matrix in r, d phylogenetic gradient, e species identity
-           (selection_validation.py)
-           (fmri_fingerprints/figure4_panels.py)
+  figure4  a common profile + datasets, b K_mult, c residual similarity, d sibling hits +
+           harmonisation (fig4_maps/paper_panels.py; a: fmri_fingerprints/figure4_panels.py)
   figure5  seed maps, selected vs excluded runs (5a)
   figure6  multimodal profile, Human / Macaque (former Figure XX) library/multimodal_figure.py
   supp17   FDG profile similarity between subjects        library/multimodal_figure.py
@@ -26,8 +24,8 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
   supp11    human association vs primary                   library/human_assoc_primary.py
   supp12    a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5)
   supp15    a selection scores (F3), b r with the criterion by arousal state (6c)
-  supp14   proximity rows (F16b)
-  supp13    a selection vs variability levels (F20), b raw species gap (selected vs random)
+  supp14   a proximity rows (F16b), b raw similarity, c K with datasets as tips
+  supp13    selection vs variability levels (F20)
   supp16   a SD of run r with the kept map (F9), b QC vs that r (F10)
   supp18   awake vs anaesthetised: state maps, fingerprints, profile similarity
            (fmri_fingerprints/state_maps_figure.py; maps: Paper/run_selection/state_group_maps.py)
@@ -101,25 +99,23 @@ def figure3(res, inp, paper_dir=None):
 
 
 def figure4(res, inp, paper_dir=None):
-    """a common profile + every dataset over its LOSO consensus; b+c in one panel image
-    (b histograms, c similarity matrix in r, its lower edge level with b's x axis)."""
-    from Paper.analysis.fmri_fingerprints import figure4_panels as f4
-    c, d = inp.fmri(), res["draw"]
-    sol = c["species_of_label"]
-    pa, pbc = (_panel("figure4", n, paper_dir) for n in
-               ("a_common_profile_and_datasets", "be_selection_validation_and_similarity"))
-    if not c["matrix_mode"] and len(c["dist_all"]) >= 3:
-        _try("4a", f4.fig4a_common_profile, c["vecs_all"], c["dist_all"], sol, c["common"],
-             c["order"], c["region_mask"], pa)
-    # Clément 2026-10-30: b-d = what the selection buys (selection_validation.py), the
-    # former b histograms are no longer drawn; the similarity matrix is now c (before d, e).
-    _try("4b-e", f4.fig4_validation_and_similarity, d["validation"], c["D"], sol, pbc)
+    """a common profile + every dataset over its LOSO consensus (drawing unchanged, all-runs
+    3D maps); b phylogenetic signal; c residual similarity; d reproducibility across sites
+    and harmonisation by the selection."""
+    from Paper.analysis.fig4_maps import figures as ff4
+    from Paper.analysis.fig4_maps import paper_panels as pp4
+    f = res["draw"]
+    ctx, ph, pr = f["ctx"], f["ph"], f["pr"]
+    pa, pb, pc, pd_ = (_panel("figure4", n, paper_dir) for n in
+                       ("a_common_profile_and_datasets", "b_phylogenetic_signal",
+                        "c_residual_similarity", "d_reproducibility_harmonisation"))
+    _try("4a", ff4.fig4b, ctx, pr, pa)
+    _try("4b", pp4.panel_b, ph, pb)
+    _try("4c", pp4.panel_c, ctx, pr, pc)
+    _try("4d", pp4.panel_d, f["sib"]["sibling"], f["am"], pd_)
     base = pst.out_base("figure4", paper_dir)
-    # Clément 2026-10-28: a moved right and down, b right (same x as a); c level with b.
-    # The letters sit in the 3 mm gutter and the saved figure is cropped tight, so dx
-    # beyond 3 mm is what moves a letter right of the panel edge (here by 4 mm).
-    ps.compose_images([_png(pa), _png(pbc)], base, layout=[[0], [1]], letters="ab",
-                      letter_offsets_mm=[(7.0, -4.0), (4.0, 0.0)])
+    ps.compose_images([_png(pa), _png(pb), _png(pc), _png(pd_)], base,
+                      layout=[[0], [1, 2], [3]], letters="abcd")
     return base
 
 
@@ -223,28 +219,29 @@ def supp15(res, inp, paper_dir=None):
 
 def supp14(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
-    c = inp.fmri()
-    p = _panel("supp14", "F16b_proximity_rows", paper_dir)
-    if c["D"] is not None:
-        _try("S9", fsp.f16b_proximity_rows, c["D"], c["dist_all"], c["species_of_label"],
-             c["sibling"], p)
+    from Paper.analysis.fig4_maps import paper_panels as pp4
+    c, f = inp.fmri(), inp.fig4()
+    pr = f["pr"]
+    pa, pb, pc = (_panel("supp14", n, paper_dir) for n in
+                  ("a_proximity_rows", "b_raw_similarity", "c_K_dataset_tips"))
+    _try("S14a", fsp.f16b_proximity_rows, pr["D"], pr["dist"], c["species_of_label"],
+         res["draw"]["sibling"], pa)
+    _try("S14b", pp4.supp14_matrix, f["ctx"], pr, pb)
+    _try("S14c", pp4.supp14_kdataset, f["dk"], pc)
     base = pst.out_base("supp14", paper_dir)
-    ps.compose_images([_png(p)], base, letters=" ")
+    ps.compose_images([_png(pa), _png(pb), _png(pc)], base, layout=[[0], [1, 2]],
+                      letters="abc")
     return base
 
 
 def supp13(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
     c, d = inp.fmri(), res["draw"]
-    from Paper.analysis.fmri_fingerprints import selection_validation as sv
     p = _panel("supp13", "F20_variability_levels", paper_dir)
-    pb = _panel("supp13", "b_species_gap_raw", paper_dir)
     if d and not d["vt"].empty:
-        _try("S11a", fsp.f20_variability_levels, d["vt"], d["vdraws"], c["species_of_label"], p)
-    if d and d.get("species", {}).get("raw"):
-        _try("S11b", sv.plot_species_raw, d["species"], pb)
+        _try("S13", fsp.f20_variability_levels, d["vt"], d["vdraws"], c["species_of_label"], p)
     base = pst.out_base("supp13", paper_dir)
-    ps.compose_images([_png(p), _png(pb)], base, layout=[[0, 1]])
+    ps.compose_images([_png(p)], base, letters=" ")
     return base
 
 

@@ -9,12 +9,13 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
   figure2   cortical morphometry, level 2   per species median, IQR, n subjects
   figure3   longitudinal morphometry        spline LMM, linear LME (association cortex, both
                                             species), association vs primary
-  figure4   selection of the fMRI runs      a  r of every dataset with the LOSO consensus
-                                            b, d, e selection vs 10 random runs per dataset:
-                                               noise (pair classes), species identity (d),
-                                               phylogenetic gradient (e) (former 5b histograms
-                                               and per-dataset convergence: tables only)
-                                            c  dataset x dataset distance + sibling test
+  figure4   retrosplenial fingerprint       one message: a profile shared by mammals, departures
+            (3D group maps, fig4_maps)         that follow the phylogeny, reproducible across sites
+                                            a  r of every dataset with the LOSO consensus
+                                            b  K_mult of the all-runs maps, exact P (7! perm.)
+                                            c  residual dataset x dataset similarity
+                                            d  sibling hits vs label shuffles; amplitude ratio
+                                               same / between species, selected vs random
   figure5   seed maps after selection       runs kept / not kept per dataset, colour ranges
   figure6   multimodal profile (PET, FC,    a-b bratio of 2 human + 1 macaque FDG datasets, each human
             morphometry), Human / Macaque      dataset vs macaque (permutation, BH-FDR); c agreement of the
@@ -34,9 +35,9 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
                                             composite and every leave-one-region-out composite
   supp11    human association vs primary    paired t-tests (BIDS_Park)
   supp12    behaviour of the selection      convergence, consensus by dataset, invariance
-  supp13    selection vs variability levels animal / session gaps vs random subsets;
-                                            b raw species gap, selected vs random
-  supp14    proximity of the datasets       sibling rank of every dataset
+  supp13    selection vs variability levels animal / session gaps vs random subsets
+  supp14    proximity of the datasets       sibling rank of every dataset, raw similarity,
+                                            K with the datasets as tips (all-runs 3D maps)
   supp15    scores and arousal state        selection scores; r with the criterion by state;
                                             units kept per state
   supp16    run dispersion and QC           SD of r with the kept map; QC meta-analysis
@@ -67,6 +68,12 @@ sys.path.insert(0, '/home/cgarin/PycharmProjects/EDNiX/')
 from Paper.analysis import paper_data as pdat
 
 opj = os.path.join
+
+# Figure 4 (2026-11-29): random draws of the size controls (selected vs random runs) and
+# the maps behind panels a-c ('all' = all-runs 3D maps, as the K of b; 'selected' = kept)
+FIG4_DRAWS = 100
+FIG4_AMP_DRAWS = 1000
+FIG4_PROFILES = "all"
 
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp8", "supp9", "supp10", "supp11", "supp12", "supp13", "supp14",
@@ -152,6 +159,21 @@ class Inputs:
             c.update(fmri_group(c))
             return c
         return self._get("fmri", load)
+
+    def fig4(self):
+        """Figure 4 / Supp. 14 analyses on the 3D group maps of the selection
+        (fig4_maps): phylogenetic signal of the all-runs maps, dataset profiles,
+        K with the datasets as tips, sibling test, amplitude harmonisation."""
+        def load():
+            from Paper.analysis.fig4_maps import analyses as fa4
+            c = self.fmri()
+            n = FIG4_DRAWS
+            ctx = fa4.Context(c, n_bins=1)
+            ph = fa4.phylogeny(ctx, n)
+            return dict(ctx=ctx, ph=ph, pr=fa4.profiles(ctx, ph, FIG4_PROFILES),
+                        dk=fa4.dataset_leaf_k(ctx, ph), sib=fa4.siblings(ctx, ph),
+                        am=fa4.amplitude(ctx, FIG4_AMP_DRAWS))
+        return self._get("fig4", load)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -249,100 +271,30 @@ def figure3(inp):
 
 
 def figure4(inp):
-    """a  r of each dataset's group fingerprint with the leave-one-species-out consensus (the
-          dashed profile of panel a; r with the Human datasets kept as a second column),
-          Figure 4 group maps
-       5b run-to-run profile correlation: same species / other dataset vs different
-          species, every run and the runs kept by the final round (tables and lines only)
-       b, d, e selection vs 10 random runs per dataset (selection_validation.py): b noise
-          removed (pair classes), d phylogenetic gradient (Mantel, raw profiles), e species
-          identity kept (residual profiles); per-dataset convergence kept in the tables
-       c  dataset x dataset similarity r (drawn) / distance 1 - r and sibling test (F16a)"""
-    from Paper.analysis.fmri_fingerprints import profile_stats as fa
-    from Paper.analysis.fmri_fingerprints import paper_panels as fpp
-    c = inp.fmri()
-    cfg = c["cfg"]
-    value_col, norm = cfg["VALUE_COL"], cfg["ZSCORE"]
-    sol, common = c["species_of_label"], c["common"]
-    intra = cfg.get("WITHIN_ACROSS_PAIRS", "other_dataset")
-    test = cfg.get("WITHIN_ACROSS_TEST", "wilcoxon")
-    lines = [f"group maps: {c['phylo_source']}; {len(common)} regional values "
-             f"({cfg['VALUE_COL']}, {fa._norm_label(norm).strip() or 'unscaled'})"]
-    # a
-    dist = c["dist_all"]
-    lines.append("a  r with the leave-one-species-out consensus (median of the other species), "
-                 "panel order")
-    for r in dist.sort_values("r_consensus", ascending=False).itertuples():
-        lines.append(f"  {r.label}: r = {r.r_consensus:.3f} (r with the Human datasets = "
-                     f"{r.r_reference:.3f})")
-    # b (same pairs and statistics as fa.plot_within_vs_across_all_vs_selected)
-    pools = (("All runs", c["profiles_by_label"]), ("Selected", c["selected_units"]))
-    pairs, stats = {}, {}
-    for name, pbl in pools:
-        pairs[name] = fa._within_across_species_pairs(pbl, common, sol, value_col=value_col,
-                                                      zscore=norm, max_pairs=20000,
-                                                      random_seed=0)
-        stats[name] = fa._within_across_stats(pairs[name], intra=intra)
-    named = {("all runs" if k == "All runs" else "selected"): v for k, v in stats.items()}
-    lines.append(f"b  pairs compared: {intra}; test on the figure: {test}")
-    lines += ["  " + ln for ln in fpp.within_across_result_lines(named, test=test,
-                                                                 intra=intra).splitlines()]
-    n_units = {k: sum(len(p) for p in pool.values()) for k, pool in pools}
-    lines.append(f"  units: all {n_units['All runs']}, selected {n_units['Selected']}")
-    # c
-    lines.append("c  dataset x dataset similarity: r of the group fingerprints (matrix of the "
-                 "figure = 1 - distance below)")
-    lines += ["  " + ln for ln in _sibling_lines(c["sibling"])]
-    # b, d, e (Clément 2026-10-30): what the selection buys vs 10 random runs per dataset
-    from Paper.analysis.fmri_fingerprints import selection_validation as sv
-    val = sv.compute(c)
-    lines.append("b, d, e  selection vs random choice of the same number of runs "
-                 "(fmri_fingerprints/selection_validation.py); the histograms above are kept "
-                 "in the tables, no longer drawn")
-    lines += ["  " + ln for ln in sv.result_lines(val)]
-    tables = dict(a_distances=dist,
-                  heldout_random_draws=pd.DataFrame(val["heldout"]["rand"],
-                                                      columns=["between_datasets",
-                                                               "with_other_species", "G"]),
-                  heldout_selected=pd.DataFrame([dict(zip(
-                      ["between_datasets", "with_other_species", "G"], val["heldout"]["sel"]),
-                      **{f"p_{k}": v for k, v in zip(
-                          ["between_datasets", "with_other_species", "G"],
-                          val["heldout"]["p"])})]),
-                  c_heldout_per_dataset=val["heldout"]["per_dataset"],
-                  b_pair_levels=val["levels"],
-                  d_species_signal=pd.DataFrame(dict(
-                      pool=["all runs", "selected"] + ["random"] * len(val["species"]["rand"]),
-                      gap=[val["species"]["gap_all"], val["species"]["gap_sel"],
-                           *val["species"]["rand"]],
-                      p_label_permutation=[val["species"]["p_all"], val["species"]["p_sel"],
-                                           *val["species"]["rand_p"]])),
-                  e_phylo_heldout=pd.DataFrame(dict(
-                      pool=["selected"] + ["random"] * len(val["phylo_heldout"]["random"]),
-                      rho=[val["phylo_heldout"]["selected"], *val["phylo_heldout"]["random"]],
-                      p=[val["phylo_heldout"]["p"]] + [np.nan]
-                      * len(val["phylo_heldout"]["random"]))),
-                  e_phylo_delta=pd.DataFrame([dict(profiles=k, **v_) for k, v_ in
-                                              val["species"]["mantel_delta"].items()]),
-                  e_phylo_mantel=pd.DataFrame(
-                      [dict(profiles=k, pool=pool, rho=rho, p=p_)
-                       for k, m in val["species"]["mantel"].items()
-                       for pool, (rho, p_) in (("all runs", m["all"]),
-                                               ("selected", m["selected"]))]
-                      + [dict(profiles=k, pool="random", rho=r_, p=p_)
-                         for k, m in val["species"]["mantel"].items()
-                         for r_, p_ in zip(m["random"], m["random_p"])]),
-                  b_pair_class_p=pd.DataFrame(dict(
-                      pair_class=["same dataset", "same species, other dataset",
-                                  "different species"],
-                      p_selected_vs_random=val["heldout"]["p_classes"])),
-                  b_within_across=pd.DataFrame([dict(pool=k, **v) for k, v in named.items()
-                                                if v]),
-                  c_similarity_matrix=1 - c["D"] if c["D"] is not None else pd.DataFrame(),
-                  c_distance_matrix=c["D"] if c["D"] is not None else pd.DataFrame(),
-                  **{f"c_{k}": v for k, v in _sibling_tables(c["sibling"]).items()})
-    return dict(tables=tables, lines=lines,
-                draw=dict(pairs=pairs, stats=stats, test=test, intra=intra, validation=val))
+    """One message: retrosplenial connectivity follows a profile shared by mammals, its
+    departures follow the phylogeny, and EDNiX measures them reproducibly across sites.
+       a  common profile + r of every dataset with its LOSO consensus (all-runs 3D maps)
+       b  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm.
+       c  dataset x dataset similarity of the residuals
+       d  sibling hits + gap same - between species vs label shuffles | amplitude ratio
+          same / between species, selected vs random runs (harmonisation)
+    Computed on the 3D group maps (fig4_maps); former panels (Mantel, selected vs random
+    phylogeny, held-out convergence) in Paper/analysis/archive/fig4_exploration."""
+    f = inp.fig4()
+    ctx, ph, pr, sib, am = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"]
+    lines = list(ctx.log.lines)
+    tables = dict(
+        a_distances=pr["dist"],
+        b_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
+        c_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
+        d_sibling=sib["table"],
+        d_amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
+        d_amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
+    return dict(tables=tables, lines=lines, draw=f)
+
+
+def _labelled(M):
+    return M if isinstance(M, pd.DataFrame) else pd.DataFrame(M)
 
 
 def figure5(inp):
@@ -655,18 +607,24 @@ def supp18(inp):
 
 
 def supp14(inp):
-    """Proximity of every dataset to its sibling and to the other species (F16b)."""
-    c = inp.fmri()
-    return dict(tables=dict(distances=c["dist_all"],
-                            distance_matrix=c["D"] if c["D"] is not None else pd.DataFrame(),
-                            **_sibling_tables(c["sibling"])),
-                lines=_sibling_lines(c["sibling"]), draw={})
+    """Proximity of the datasets (all-runs 3D maps, as Fig. 4): a every dataset row by row
+    with its sibling (F16b) and sibling test on 1 - r; b similarity of the raw profiles;
+    c K_mult with the datasets as tips (polytomy per species), all / random / selected."""
+    from Paper.analysis.fmri_fingerprints import fingerprints as ff
+    f = inp.fig4()
+    c, pr, dk = inp.fmri(), f["pr"], f["dk"]
+    sib = ff.sibling_test(pr["D"], c["species_of_label"], n_perm=c["cfg"]["N_PERM_PHYLOGENY"])
+    lines = _sibling_lines(sib) + [ln for ln in f["ctx"].log.lines
+                                   if "datasets as tips" in ln or ln.startswith("  raw ")
+                                   or ln.startswith("  resLOSO ")]
+    return dict(tables=dict(distances=pr["dist"], distance_matrix=_labelled(pr["D"]),
+                            k_dataset_tips=dk["table"], **_sibling_tables(sib)),
+                lines=lines, draw=dict(sibling=sib))
 
 
 def supp13(inp):
     """a  inter-run / inter-session / inter-animal similarity, selected runs vs random
-          subsets of the same size (F20)
-       b  species gap on the raw group profiles (common profile kept), selected vs random"""
+          subsets of the same size (F20)"""
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     c = inp.fmri()
     cfg = c["cfg"]
@@ -680,13 +638,10 @@ def supp13(inp):
     lines = ff.variability_result_lines(vt, pooled) if not vt.empty else ["no dataset with "
                                                                           "several runs per animal"]
     pooled_t = pd.DataFrame([dict(gap=k, **t) for k, t in pooled.items() if t])
-    # b (Clément, V4 comment): species gap on the raw group profiles, selected vs random
-    from Paper.analysis.fmri_fingerprints import selection_validation as sv
-    sp = sv.compute(c)["species"]
-    lines = ["a  " + lines[0]] + lines[1:] + sv.raw_gap_lines(sp)
-    return dict(tables=dict(variability_levels=vt, pooled=pooled_t,
-                            b_species_gap_raw=sv.raw_gap_table(sp)), lines=lines,
-                draw=dict(vt=vt, vdraws=vdraws, species=sp))
+    # b (raw species gap, selected vs random) archived 2026-11-29 with the other
+    # selected-vs-random analyses (archive/fig4_exploration)
+    return dict(tables=dict(variability_levels=vt, pooled=pooled_t), lines=lines,
+                draw=dict(vt=vt, vdraws=vdraws))
 
 
 def supp16(inp):

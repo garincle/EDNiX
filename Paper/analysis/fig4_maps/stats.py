@@ -222,3 +222,67 @@ def trend(values):
     """Spearman rho and least-squares slope of values on their index (1..B)."""
     b = np.arange(1, len(values) + 1)
     return float(_st.spearmanr(b, values)[0]), float(np.polyfit(b, values, 1)[0])
+
+
+# ── species fingerprints (Fig. 4 b-e, 2026-11-29) ───────────────────────────────────────
+def kmult_cov(Y, C):
+    """Multivariate Blomberg K (Adams 2014) of the rows of Y on a tree of covariance C
+    (any tips: species, or datasets in a polytomy per species), as a ratio to its
+    Brownian expectation for that tree."""
+    Y = np.where(np.isfinite(Y), np.asarray(Y, float), 0.0)
+    if Y.ndim == 1:
+        Y = Y[:, None]
+    n = len(Y)
+    Ci = np.linalg.inv(C)
+    one = np.ones(n)
+    k_exp = (np.trace(C) - n / (one @ Ci @ one)) / (n - 1)
+    a = (one @ Ci @ Y) / (one @ Ci @ one)
+    E = Y - np.outer(one, a)
+    return float((np.trace(E.T @ E) / np.trace(E.T @ Ci @ E)) / k_exp)
+
+
+def dataset_cov(sp_list, sps, Cphy, eps):
+    """Brownian covariance of a tree whose tips are datasets: the datasets of one species
+    form a polytomy on branches of length eps (Mya) added below the species tip, so two
+    datasets of one species share the whole species path (Ives et al. 2007, Syst Biol
+    56:252: within-species variation as a tip-level error term)."""
+    ix = [list(sps).index(s) for s in sp_list]
+    C = np.asarray(Cphy, float)[np.ix_(ix, ix)].copy()
+    C[np.diag_indices_from(C)] += float(eps)
+    return C
+
+
+def kmult_perm(Y, C, n_perm, rng):
+    """K on C and its null over n_perm random permutations of the rows (tips).
+    P = (1 + #null >= obs) / (n_perm + 1)."""
+    obs = kmult_cov(Y, C)
+    null = np.array([kmult_cov(Y[rng.permutation(len(Y))], C) for _ in range(n_perm)])
+    return obs, p_high(null, obs), null
+
+
+def sibling_test(prof, sp_of_ds, n_perm=9999, rng=None):
+    """Sibling hits (datasets whose most similar other dataset is of their own species) and
+    the gap r same species - r between species, with their null: species labels shuffled
+    over the datasets (counts per species kept). prof {d: vector}."""
+    rng = rng or np.random.default_rng(0)
+    ds_ = sorted(prof)
+    n = len(ds_)
+    R = np.array([[corr(prof[a], prof[b]) if a != b else np.nan for b in ds_] for a in ds_])
+    lab = np.array([sp_of_ds[d] for d in ds_])
+    iu = np.triu_indices(n, 1)
+
+    def stat(lb):
+        same = lb[:, None] == lb[None, :]
+        has = same.sum(1) > 1
+        best = np.nanargmax(R, axis=1)
+        hits = int(np.sum(has & (lb[best] == lb)))
+        s = same[iu]
+        gap = float(np.mean(R[iu][s]) - np.mean(R[iu][~s])) if s.any() else np.nan
+        return hits, int(has.sum()), gap
+
+    hits, n_sib, gap = stat(lab)
+    null = np.array([stat(lab[rng.permutation(n)]) for _ in range(n_perm)])
+    hn, gn = null[:, 0], null[:, 2]
+    return dict(hits=hits, n_sibling=n_sib, gap=gap, p_hits=p_high(hn, hits),
+                p_gap=p_high(gn, gap), null_hits=hn, null_gap=gn,
+                null_hits_median=float(np.median(hn)))
