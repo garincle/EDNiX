@@ -98,19 +98,19 @@ def figure3(res, inp, paper_dir=None):
 
 def figure4(res, inp, paper_dir=None):
     """a common profile + every dataset over its LOSO consensus (drawing unchanged, all-runs
-    3D maps); b phylogenetic signal; c residual similarity; d reproducibility across sites
-    and harmonisation by the selection."""
+    3D maps); b phylogenetic signal; c residual similarity + sibling test; d held-out
+    split-half test of the selection | harmonisation (amplitude ratio)."""
     from Paper.analysis.fig4_maps import figures as ff4
     from Paper.analysis.fig4_maps import paper_panels as pp4
     f = res["draw"]
     ctx, ph, pr = f["ctx"], f["ph"], f["pr"]
     pa, pb, pc, pd_ = (_panel("figure4", n, paper_dir) for n in
                        ("a_common_profile_and_datasets", "b_phylogenetic_signal",
-                        "c_residual_similarity", "d_reproducibility_harmonisation"))
+                        "c_residual_similarity", "d_heldout_and_harmonisation"))
     _try("4a", ff4.fig4b, ctx, pr, pa)
     _try("4b", pp4.panel_b, ph, pb)
-    _try("4c", pp4.panel_c, ctx, pr, pc)
-    _try("4d", pp4.panel_d, f["sib"]["sibling"], f["am"], pd_)
+    _try("4c", pp4.panel_c, ctx, pr, f["sib"]["sibling"], pc)
+    _try("4d", pp4.panel_d, f["ho"], f["am"], pd_)
     base = pst.out_base("figure4", paper_dir)
     ps.compose_images([_png(pa), _png(pb), _png(pc), _png(pd_)], base,
                       layout=[[0], [1, 2], [3]], letters="abcd")

@@ -72,6 +72,8 @@ opj = os.path.join
 # the maps behind panels a-c ('all' = all-runs 3D maps, as the K of b; 'selected' = kept)
 FIG4_DRAWS = 100
 FIG4_AMP_DRAWS = 1000
+FIG4_HELDOUT_SPLITS = 50
+FIG4_HELDOUT_DRAWS = 200
 FIG4_PROFILES = "all"
 
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
@@ -162,7 +164,8 @@ class Inputs:
     def fig4(self):
         """Figure 4 / Supp. 12 analyses on the 3D group maps of the selection
         (fig4_maps): phylogenetic signal of the all-runs maps, dataset profiles,
-        K with the datasets as tips, sibling test, amplitude harmonisation."""
+        K with the datasets as tips, sibling test, amplitude harmonisation, held-out
+        split-half test of the selection (run vectors)."""
         def load():
             from Paper.analysis.fig4_maps import analyses as fa4
             c = self.fmri()
@@ -171,7 +174,8 @@ class Inputs:
             ph = fa4.phylogeny(ctx, n)
             return dict(ctx=ctx, ph=ph, pr=fa4.profiles(ctx, ph, FIG4_PROFILES),
                         dk=fa4.dataset_leaf_k(ctx, ph), sib=fa4.siblings(ctx, ph),
-                        am=fa4.amplitude(ctx, FIG4_AMP_DRAWS))
+                        am=fa4.amplitude(ctx, FIG4_AMP_DRAWS),
+                        ho=fa4.heldout_split(ctx, FIG4_HELDOUT_SPLITS, FIG4_HELDOUT_DRAWS))
         return self._get("fig4", load)
 
 
@@ -274,19 +278,23 @@ def figure4(inp):
     departures follow the phylogeny, and EDNiX measures them reproducibly across sites.
        a  common profile + r of every dataset with its LOSO consensus (all-runs 3D maps)
        b  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm.
-       c  dataset x dataset similarity of the residuals
-       d  sibling hits + gap same - between species vs label shuffles | amplitude ratio
-          same / between species, selected vs random runs (harmonisation)
-    Computed on the 3D group maps (fig4_maps); former panels (Mantel, selected vs random
-    phylogeny, held-out convergence) in Paper/analysis/archive/fig4_exploration."""
+       c  dataset x dataset similarity of the residuals; sibling hits vs label shuffles
+       d  held-out split-half test: runs chosen on half of the regions, measured on the
+          other half (within-dataset run-to-run r, r with the other species), vs random
+          runs of the same number | amplitude ratio same / between species, selected vs
+          random runs (harmonisation)
+    a-c and the ratio: 3D group maps (fig4_maps); d left: per-run vectors (the objects
+    the selection scores). Former panels in Paper/analysis/archive/fig4_exploration."""
     f = inp.fig4()
-    ctx, ph, pr, sib, am = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"]
+    ctx, ph, pr, sib, am, ho = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"], f["ho"]
     lines = list(ctx.log.lines)
     tables = dict(
         a_distances=pr["dist"],
         b_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
         c_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
-        d_sibling=sib["table"],
+        c_sibling=sib["table"],
+        d_heldout_summary=ho["table"],
+        d_heldout_per_dataset=ho["per_dataset"],
         d_amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
         d_amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
     return dict(tables=tables, lines=lines, draw=f)

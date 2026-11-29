@@ -167,27 +167,46 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     return out
 
 
-def _matrix_r(ax, cax, D, species_of_label, annotate=True):
-    """Dataset x dataset r = 1 - D, names above the matrix and on the left."""
+def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, frame=False):
+    """Dataset x dataset r = 1 - D, names above the matrix and on the left.
+    diverging: colour scale centred on 0 (RdBu_r, +/- max |r|) -- for residuals, whose
+    sign is meaningful; otherwise viridis over [min, max] (raw profiles, all r > 0).
+    frame: black outline around every same-species block (2+ datasets)."""
     labels = fsp._labels_sorted(list(D.index), species_of_label)
     M = 1.0 - D.loc[labels, labels].to_numpy(float)
     np.fill_diagonal(M, np.nan)
     n = len(labels)
-    lo, hi = np.nanmin(M), np.nanmax(M)
-    cmap = plt.get_cmap("viridis").with_extremes(bad="white")
+    if diverging:
+        hi = float(np.nanmax(np.abs(M)))
+        lo, cmap = -hi, plt.get_cmap("RdBu_r").with_extremes(bad="white")
+    else:
+        lo, hi = np.nanmin(M), np.nanmax(M)
+        cmap = plt.get_cmap("viridis").with_extremes(bad="white")
     im = ax.imshow(np.ma.masked_invalid(M), cmap=cmap, vmin=lo, vmax=hi, interpolation="none")
     if annotate:
         for i in range(n):
             for j in range(n):
                 if i != j and np.isfinite(M[i, j]):
-                    ax.text(j, i, f"{M[i, j]:.2f}".replace("0.", ".", 1), ha="center",
-                            va="center", fontsize=3.6,
-                            color="white" if M[i, j] < lo + 0.45 * (hi - lo) else "black")
+                    dark = (abs(M[i, j]) > 0.6 * hi) if diverging else (M[i, j] < lo + 0.45 * (hi - lo))
+                    txt = f"{M[i, j]:.2f}".replace("0.", ".", 1)
+                    ax.text(j, i, txt, ha="center", va="center", fontsize=3.6,
+                            color="white" if dark else "black")
     sp = [fsp._sp(l, species_of_label) for l in labels]
     for i in range(1, n):
         if sp[i] != sp[i - 1]:
             ax.axhline(i - 0.5, color="white", lw=0.8)
             ax.axvline(i - 0.5, color="white", lw=0.8)
+    if frame:
+        from matplotlib.patches import Rectangle
+        i = 0
+        while i < n:
+            j = i
+            while j + 1 < n and sp[j + 1] == sp[i]:
+                j += 1
+            if j > i:
+                ax.add_patch(Rectangle((i - 0.5, i - 0.5), j - i + 1, j - i + 1, fill=False,
+                                       ec="black", lw=0.9, zorder=5))
+            i = j + 1
     ax.set_xticks(range(n))
     ax.set_yticks(range(n))
     ax.xaxis.tick_top()
@@ -203,6 +222,7 @@ def _matrix_r(ax, cax, D, species_of_label, annotate=True):
     cb.set_label("r", fontsize=5.5)
     cb.ax.tick_params(labelsize=5, length=1.5)
     cb.outline.set_linewidth(0.3)
+    return labels
 
 
 # fig4bc / fig4_validation_and_similarity (selection vs random runs) archived 2026-11-29:

@@ -460,3 +460,115 @@ def siblings(ctx, ph, n_perm=9999):
             rows.append(dict(analysis="sibling", group=pool, measure=f"gap_{kind}",
                              value=s["gap"], p_perm=s["p_gap"]))
     return dict(sibling=out, table=pd.DataFrame(rows))
+
+
+# ── Fig. 4d left (2026-11-29): held-out split-half test of the run selection ────────────
+def _loso_targets(vecs, ds, sp_of_ds, sets):
+    """Per dataset: z(median over the OTHER species of the species medians of the
+    dataset means of all runs) -- the LOSO target of the selection, on the given values."""
+    means = {e: np.nanmean(vecs[ds == e], axis=0) for e in sets}
+    spm = {s: np.nanmedian([means[e] for e in sets if sp_of_ds[e] == s], axis=0)
+           for s in sorted(set(sp_of_ds[list(sets)]))}
+    return {d: fs.z(np.nanmedian([spm[s] for s in spm if s != sp_of_ds[d]], axis=0))
+            for d in sets}
+
+
+def _heldout_measures(R, vb, rows, target):
+    """Two measures of one group of runs, on the test values only:
+    rel  = median run-to-run r inside the dataset (agreement of its runs; NOT the
+           quantity the selection maximises);
+    conv = r between the group profile z(mean of the runs) and the LOSO target."""
+    sub = R[np.ix_(rows, rows)][np.triu_indices(len(rows), 1)]
+    sub = sub[np.isfinite(sub)]
+    rel = float(np.median(sub)) if len(sub) else np.nan
+    conv = fs.corr(fs.z(np.nanmean(vb[rows], axis=0)), target)
+    return rel, conv
+
+
+def heldout_split(ctx, n_splits=50, n_draws=200):
+    """Non-circular test of the run selection (simplified to one LOSO round).
+    For each of n_splits random splits of the HOMOLOGOUS REGIONS into two halves
+    (P80 and P20 of a region always stay together, so no region feeds both halves):
+      - half A: every run is scored by its r with the LOSO target computed on A, and the
+        n best runs of each dataset are kept (n = number of runs of the paper selection);
+      - half B (never seen by the choice): rel and conv (see _heldout_measures) of the
+        kept runs, and of n_draws random draws of n runs per dataset.
+    Averaged over splits. Per dataset: selected vs the mean of the random draws
+    (n improved, paired one-sided Wilcoxon over datasets). Over datasets: mean of the
+    per-dataset values, selected vs the n_draws random draws (one-sided size control).
+    Run vectors = the per-run P80/P20 vectors the selection uses (not the 3D maps)."""
+    from scipy import stats as st
+    from Paper.analysis.fig4_maps import data as fd_
+    L, rt, sp = ctx.log, ctx.rt, ctx.sp_of_ds
+    regs = fd_.regions_of_common(ctx.c["common"])
+    reg_of_val = np.array([regs.index(str(x).rpartition("|")[0].lower().strip()
+                                      or str(x).lower().strip()) for x in ctx.c["common"]])
+    if len(reg_of_val) != rt.vecs.shape[1]:
+        raise RuntimeError(f"{rt.vecs.shape[1]} run values but {len(reg_of_val)} common values")
+    sets = list(ctx.sets)
+    rows = {d: rt.rows(d) for d in sets}
+    n_keep = {d: int(rt.selected[rows[d]].sum()) for d in sets}
+    for d in sets:
+        if n_keep[d] < 2 or n_keep[d] >= len(rows[d]):
+            raise RuntimeError(f"{ctx.labels[d]}: {n_keep[d]} selected of {len(rows[d])} runs")
+    rng = np.random.default_rng(SEED + 53)
+    nreg = len(regs)
+    sel = np.zeros((n_splits, len(sets), 2))
+    rnd = np.zeros((n_splits, n_draws, len(sets), 2))
+    allr = np.zeros((n_splits, len(sets), 2))
+    t0 = time.time()
+    for s in range(n_splits):
+        perm = rng.permutation(nreg)
+        ra = set(perm[: nreg // 2].tolist())
+        a = np.flatnonzero([r in ra for r in reg_of_val])
+        b = np.flatnonzero([r not in ra for r in reg_of_val])
+        va, vb = rt.vecs[:, a], rt.vecs[:, b]
+        ta = _loso_targets(va, rt.ds, sp, sets)
+        tb = _loso_targets(vb, rt.ds, sp, sets)
+        R = pd.DataFrame(vb.T).corr(min_periods=3).to_numpy()
+        for j, d in enumerate(sets):
+            idx = rows[d]
+            sc = np.array([fs.corr(va[i], ta[d]) for i in idx])
+            sc[~np.isfinite(sc)] = -np.inf
+            keep = idx[np.argsort(-sc, kind="stable")[: n_keep[d]]]
+            sel[s, j] = _heldout_measures(R, vb, keep, tb[d])
+            allr[s, j] = _heldout_measures(R, vb, idx, tb[d])
+            for k in range(n_draws):
+                rnd[s, k, j] = _heldout_measures(R, vb, rng.choice(idx, n_keep[d], replace=False),
+                                                 tb[d])
+    sel_m, rnd_m, all_m = sel.mean(0), rnd.mean(0), allr.mean(0)    # (ds,2), (draws,ds,2)
+    rnd_ds = rnd_m.mean(0)                                          # (ds,2) mean of draws
+    out, rows_t = dict(n_splits=n_splits, n_draws=n_draws, n_regions=nreg,
+                       n_keep={ctx.labels[d]: n_keep[d] for d in sets}), []
+    L(f"\n== held-out split-half test of the selection ({n_splits} splits of the {nreg} regions, "
+      f"P80+P20 together; one LOSO round on half A, measured on half B; {n_draws} random draws "
+      f"of as many runs per dataset; {time.time() - t0:.0f} s)")
+    for m, name in enumerate(("rel", "conv")):
+        diff = sel_m[:, m] - rnd_ds[:, m]
+        w = st.wilcoxon(diff, alternative="greater") if np.any(diff != 0) else None
+        null = rnd_m[:, :, m].mean(1)
+        obs = float(sel_m[:, m].mean())
+        res = dict(selected=sel_m[:, m], random=rnd_ds[:, m], all=all_m[:, m],
+                   n_improved=int((diff > 0).sum()), p_wilcoxon=float(w.pvalue) if w else np.nan,
+                   mean_selected=obs, mean_random=float(np.median(null)), null=null,
+                   p_size=fs.p_high(null, obs))
+        out[name] = res
+        L(f"  {name}: selected {obs:+.3f} vs random {res['mean_random']:+.3f} (mean over datasets; "
+          f"P {res['p_size']:.4f}); {res['n_improved']}/{len(sets)} datasets improved "
+          f"(Wilcoxon P {res['p_wilcoxon']:.4f})")
+        rows_t.append(_row("heldout split-half", "selected", f"{name}_mean_over_datasets", obs,
+                           null=null))
+    L(f"  {'dataset':<22}{'n kept/runs':>12}{'rel all':>9}{'rand':>7}{'sel':>7}"
+      f"{'conv all':>10}{'rand':>7}{'sel':>7}")
+    per = []
+    for j, d in enumerate(sets):
+        lab = ctx.labels[d]
+        L(f"  {lab:<22}{n_keep[d]:>5}/{len(rows[d]):<6}{all_m[j, 0]:>+9.3f}{rnd_ds[j, 0]:>+7.3f}"
+          f"{sel_m[j, 0]:>+7.3f}{all_m[j, 1]:>+10.3f}{rnd_ds[j, 1]:>+7.3f}{sel_m[j, 1]:>+7.3f}")
+        per.append(dict(dataset=lab, species=sp[d], n_selected=n_keep[d], n_runs=len(rows[d]),
+                        rel_all=all_m[j, 0], rel_random=rnd_ds[j, 0], rel_selected=sel_m[j, 0],
+                        conv_all=all_m[j, 1], conv_random=rnd_ds[j, 1],
+                        conv_selected=sel_m[j, 1]))
+    out["per_dataset"] = pd.DataFrame(per)
+    out["table"] = pd.DataFrame(rows_t)
+    return out

@@ -102,6 +102,8 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     c = _build(str(tmp_path / "data"), monkeypatch)
     monkeypatch.setattr(pst, "FIG4_DRAWS", 4)
     monkeypatch.setattr(pst, "FIG4_AMP_DRAWS", 20)
+    monkeypatch.setattr(pst, "FIG4_HELDOUT_SPLITS", 6)
+    monkeypatch.setattr(pst, "FIG4_HELDOUT_DRAWS", 30)
     inp = pst.Inputs()
     inp._cache["fmri"] = c
     out = str(tmp_path / "Paper")
@@ -112,7 +114,7 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
         for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
             assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)
     for p in ("a_common_profile_and_datasets", "b_phylogenetic_signal", "c_residual_similarity",
-              "d_reproducibility_harmonisation"):
+              "d_heldout_and_harmonisation"):
         assert os.path.isfile(os.path.join(out, "Figure_4", "panels", p + ".png")), p
     f = inp.fig4()
     t = f["ph"]["table"]
@@ -126,7 +128,54 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     assert np.isfinite(dk["all"][0]) and dk["random"].shape == (4,)
     assert np.isfinite(f["am"]["ratio"]["selected"])
     sheets = pd.read_excel(os.path.join(out, "Figure_4", "Figure_4_stats.xlsx"), sheet_name=None)
-    assert {"b_phylogeny", "d_sibling", "d_amplitude_ratio"} <= set(sheets)
+    assert {"b_phylogeny", "c_sibling", "d_heldout_per_dataset", "d_amplitude_ratio"} <= set(sheets)
+    # held-out split-half: runs chosen on half of the regions (P80+P20 together), measured
+    # on the other half. The synthetic selection = least noisy runs, and the LOSO score on
+    # half A also prefers them, so the within-dataset agreement on half B must rise.
+    ho = f["ho"]
+    assert ho["n_regions"] == 8 and set(ho["n_keep"].values()) == {N_SEL}
+    pdt = ho["per_dataset"]
+    assert len(pdt) == len(SPECIES) and (pdt.n_selected == N_SEL).all()
+    assert ho["rel"]["null"].shape == (30,) and np.isfinite(pdt.conv_selected).all()
+
+
+def test_heldout_split_rewards_signal_not_noise():
+    """Run vectors = species pattern + run noise of increasing SD. Runs are chosen on half
+    of the regions only; on the other half the chosen runs must agree more with each other
+    and with the other species than random runs of the same number. With pure noise
+    (no shared pattern) the choice on half A must buy nothing on half B."""
+    from types import SimpleNamespace
+    from Paper.analysis.fig4_maps import analyses as fa4
+    from Paper.analysis.fig4_maps import data as fd
+    rng = np.random.default_rng(5)
+    regions = [f"reg{k}" for k in range(12)]
+    common = [f"{r}|{q}" for r in regions for q in ("q80", "q20")]
+    sp_of_ds = np.array([s for _, s in SPECIES])
+
+    def ctx_for(signal):
+        base = rng.normal(0, 1, len(common))
+        vecs, ds = [], []
+        for d, sp in enumerate(sp_of_ds):
+            pat = signal * (base + 0.3 * rng.normal(0, 1, len(common)))
+            for i in range(20):
+                vecs.append(pat + rng.normal(0, 0.3 + 2.0 * rng.random(), len(common)))
+                ds.append(d)
+        vecs, ds = np.vstack(vecs), np.array(ds)
+        sel = np.zeros(len(ds), bool)
+        for d in range(len(SPECIES)):
+            sel[np.flatnonzero(ds == d)[:6]] = True
+        rt = SimpleNamespace(vecs=vecs, ds=ds, selected=sel,
+                             rows=lambda d, ds=ds: np.flatnonzero(ds == d))
+        return SimpleNamespace(rt=rt, sp_of_ds=sp_of_ds, sets=np.arange(len(SPECIES)),
+                               labels=[l for l, _ in SPECIES], c=dict(common=common),
+                               log=fa4.Log())
+
+    assert fd.regions_of_common(common) == regions
+    ho = fa4.heldout_split(ctx_for(1.0), n_splits=10, n_draws=50)
+    for m in ("rel", "conv"):
+        assert ho[m]["n_improved"] >= 9 and ho[m]["p_size"] <= 0.05, (m, ho[m]["n_improved"])
+    ho0 = fa4.heldout_split(ctx_for(0.0), n_splits=10, n_draws=50)
+    assert ho0["conv"]["p_size"] > 0.05 and ho0["rel"]["p_size"] > 0.05
 
 
 def test_sibling_test_null():
