@@ -1,4 +1,4 @@
-"""Paper Figure 4 and Supp. Fig. 14 (paper_stats / paper_figures sections figure4, supp14,
+"""Paper Figure 4 and Supp. Fig. 12 (paper_stats / paper_figures sections figure4, supp12,
 computed by Paper/analysis/fig4_maps) end to end on synthetic run maps: real
 profiling (profiles.compute_region_profile, percentiles P80/P20), real statistics and
 drawing, no AFNI / wb_command. 10 datasets of the 7 paper species, 14 runs each."""
@@ -94,7 +94,7 @@ def _build(tmp, monkeypatch):
     return c
 
 
-def test_paper_figure4_and_supp14(tmp_path, monkeypatch):
+def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     pytest.importorskip("matplotlib")
     from Paper.analysis import paper_stats as pst
     from Paper.analysis import paper_figures as pfg
@@ -105,9 +105,9 @@ def test_paper_figure4_and_supp14(tmp_path, monkeypatch):
     inp = pst.Inputs()
     inp._cache["fmri"] = c
     out = str(tmp_path / "Paper")
-    res = pst.run(("figure4", "supp14"), inp, paper_dir=out)
+    res = pst.run(("figure4", "supp12"), inp, paper_dir=out)
     figs = pfg.run(res, inp, paper_dir=out)
-    for sec, folder in (("figure4", "Figure_4"), ("supp14", "Supp_Fig_14")):
+    for sec, folder in (("figure4", "Figure_4"), ("supp12", "Supp_Fig_12")):
         assert figs.get(sec), sec
         for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
             assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)

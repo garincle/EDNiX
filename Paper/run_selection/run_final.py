@@ -1,5 +1,5 @@
 """Night run of the paper for one INVARIANCE_VALUE: run selection, then EVERY figure
-(Fig. 1-6, Supp. Fig. 1-18 except 7, Supp. Table 1) on that selection.
+(Fig. 1-6, Supp. Fig. 1-16 except 7, Supp. Table 1) on that selection.
 
     python Paper/run_selection/run_final.py 0.8          # select -> paper
     python Paper/run_selection/run_final.py 0.8 paper    # figures only (selection exists)

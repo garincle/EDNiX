@@ -1,5 +1,6 @@
 """
-Supplementary Figure 11 -- association vs primary cortex in the human ageing dataset
+Former Supplementary Figure 11 (now Figure 3 g-i, drawn by longitudinal.figure3_stats /
+draw_figure3; this module is kept as a standalone tool) -- association vs primary cortex in the human ageing dataset
 (BIDS_Park): same analysis and drawing as Figure 3 g-i (macaque).
 
   a  surface area   b  cortical thickness   c  volume     (order of Figure 3 columns)

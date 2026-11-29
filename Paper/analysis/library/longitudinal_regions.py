@@ -1,7 +1,7 @@
 """
-Supplementary Figure 10 -- region-by-region trajectories of the Figure 3 composites.
+Supplementary Figure 9 -- region-by-region trajectories of the Figure 3 composites.
 
-Does one region drive the effect of a composite (Fig. 3 a-f, Supp. Fig. 9), or does the
+Does one region drive the effect of a composite (Fig. 3 a-f, Supp. Fig. 8), or does the
 effect follow the category (association vs primary)? Same subjects, sessions, hemisphere
 and models as Figure 3; every region of both categories, both species, three measures.
 
@@ -21,8 +21,8 @@ species x measure. LORO only where >= 2 regions remain: association has 2 region
 An estimate that cannot be computed carries its reason (region absent, values missing
 or <= 0, < 2 sessions, model failed) in the stats.
 
-  region_stats()   every number (paper_stats.supp10)
-  draw_regions()   the drawing (paper_figures.supp10)
+  region_stats()   every number (paper_stats.supp9)
+  draw_regions()   the drawing (paper_figures.supp9)
 """
 import os
 
@@ -112,7 +112,7 @@ def _annual(m, age_col, min_sessions, why=""):
 
 def region_stats(species_rows, modalities=None, hemisphere="left",
                  min_sessions=LG.MIN_SESSIONS, letters="abcdefghijkl"):
-    """Every number of Supp. Fig. 10. species_rows = longitudinal.load_figure3_data().
+    """Every number of Supp. Fig. 9. species_rows = longitudinal.load_figure3_data().
     Returns dict(curves, table (one row per estimate), lines, modalities, species, labels)."""
     from Statistics.Group_fMRI.EDNiX_longitudinal import fit_gamm
     modalities = LG.FIG3_MODALITIES if modalities is None else modalities
@@ -213,7 +213,7 @@ def _block_lines(sp, title, block):
 
 
 def stats_text(st):
-    return ("Supplementary Figure 10 -- region-by-region trajectories of the Figure 3 "
+    return ("Supplementary Figure 9 -- region-by-region trajectories of the Figure 3 "
             "composites (hemisphere: " + ", ".join(st.get("hemispheres", ["?"])) + ")\n"
             "Annual change = 100*(exp(b)-1), b = slope/year of log(value) ~ age + (1|subject), ML; "
             "95% CI from b +/- 1.96 SE; single regions: BH-FDR over the 6 regions of one "
@@ -223,7 +223,7 @@ def stats_text(st):
 
 
 def draw_regions(st, out_path, panel_w=3.4, panel_h=2.7, archive_annual=True):
-    """Supp. Fig. 10 = a-f, the region curves (rows Human, Macaque; columns = Figure 3
+    """Supp. Fig. 9 = a-f, the region curves (rows Human, Macaque; columns = Figure 3
     measures). The annual-change panels (former g-l, 2026-11-24: removed from the figure
     for now) are drawn alone in <dir>/archive/<name>_annual_change_ARCHIVE.png/.pdf when
     archive_annual. Returns the paths."""

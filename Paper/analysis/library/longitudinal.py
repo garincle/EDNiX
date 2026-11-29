@@ -88,15 +88,15 @@ ASSOCIATION_REGIONS = [
 ]
 
 # FIG 3 a-f: cortex shown per species (Clement, 2026-11-24): association cortex in both
-# species; primary cortex of both species in Supplementary Fig. 9 (paper_stats.supp9),
-# every region in Supplementary Fig. 10 (library/longitudinal_regions.py).
+# species; primary cortex of both species in Supplementary Fig. 8 (paper_stats.supp8),
+# every region in Supplementary Fig. 9 (library/longitudinal_regions.py).
 # A composite = the regions of the set, summed (surface, volume) or surface-weighted
 # mean (thickness), finest atlas level among FIG3_COMPOSITE_LEVELS, left hemisphere.
 FIG3_REGION_SETS = {'Primary': PRIMARY_REGIONS, 'Association': ASSOCIATION_REGIONS}
 FIG3_MAIN_REGIONS = {'Human': 'Association', 'Macaque': 'Association'}
 FIG3_SUPP_REGIONS = {'Human': 'Primary', 'Macaque': 'Primary'}
 FIG3_COMPOSITE_LEVELS = (3, 4, 2)
-# Complexity of the age curve of every longitudinal panel (Fig. 3, Supp. Figs. 9-10),
+# Complexity of the age curve of every longitudinal panel (Fig. 3, Supp. Figs. 8-9),
 # fixed a priori (2026-11-24): chosen by BIC among linear, quadratic, cubic and cubic
 # spline with one knot (EDNiX_longitudinal.fit_gamm). The former fixed df = 4 spline
 # over-fitted the human data (10 subjects, ~2 sessions each). Same rule in both species.
@@ -514,6 +514,13 @@ def composite_weights(morph, info, keys):
         s['session'] = s['session'].astype(str)
     s = s.rename(columns={'surface_area_mm2': '_w'})
     return s[keys + ['region', '_w']].groupby(keys + ['region'], as_index=False).mean()
+
+
+def _from_baseline(df):
+    """age_years -> years since the subject's first session."""
+    df = df.copy()
+    df["age_years"] = df["age_years"] - df.groupby("subject")["age_years"].transform("min")
+    return df
 
 
 def draw_assoc_vs_primary(ax, assoc, prim, metric_label, age_label="Age (years)",
@@ -1065,8 +1072,12 @@ FIG3_MODALITIES = [
 # Vertical spacing of Figure 3: rows a bit closer than the 0.55 used before
 FIG3_HSPACE = 0.38
 FIG3_ROW_SCALE = 0.92      # figure height per row relative to panel_h
-# Species shown in the association-vs-primary row (panels g–i)
-FIG3_ASSOC_SPECIES = 'Macaque'
+# Species shown in the association-vs-primary rows (Human g–i, Macaque j–l; the human row,
+# former Supp. Fig. 11, moved into Figure 3 on 2026-11-29)
+FIG3_ASSOC_SPECIES = ('Human', 'Macaque')
+# x axis of an association-vs-primary row: BIDS_Park is an accelerated longitudinal design
+# (baseline ages ~20-90 y), so its % change is drawn against the years from baseline
+FIG3_ASSOC_X_FROM_BASELINE = ('Human',)
 
 _FIG_RC = {"font.size": 8, "axes.labelsize": 8, "axes.titlesize": 9,
            "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.linewidth": 0.8,
@@ -1173,8 +1184,9 @@ def figure3_stats(species_rows, region=None, atlas_level=ATLAS_LEVEL,
            region per species = FIG3_MAIN_REGIONS (association cortex, both species)
            unless `region` is given (one name, or {species: name}; 'Isocortex' = former
            Figure 3)
-      g–i  association vs primary % change of assoc_species + paired t-test
-           (assoc_species='' : no such row, e.g. the complementary Supplementary figure)
+      g–l  association vs primary % change of each assoc_species (Human g–i, years from
+           baseline; Macaque j–l) + paired t-test (assoc_species='' : no such row, e.g. the
+           complementary Supplementary figure)
     Panels lettered row by row as on the figure. Returns a dict read by draw_figure3:
     panels (list, figure order), report (lines of Figure_3_stats.txt), text (the file),
     table (one row per panel).
@@ -1186,8 +1198,9 @@ def figure3_stats(species_rows, region=None, atlas_level=ATLAS_LEVEL,
     association_regions = ASSOCIATION_REGIONS if association_regions is None else association_regions
 
     fits = _fit_fig3_panels(species_rows, region, atlas_level, hemisphere, min_sessions, modalities)
-    assoc_row = (next((r for r in species_rows if r[0] == assoc_species), None)
-                 if assoc_species else None)
+    if isinstance(assoc_species, str):
+        assoc_species = (assoc_species,) if assoc_species else ()
+    assoc_rows = [r for sp in assoc_species for r in species_rows if r[0] == sp]
     letters = iter('abcdefghijklmnopqrstuvwxyz')
     panels, report, rows = [], [], []
 
@@ -1226,17 +1239,20 @@ def figure3_stats(species_rows, region=None, atlas_level=ATLAS_LEVEL,
                                  lme_p_slope=lm.get('p_slope'),
                                  lme_r2_marginal=lm.get('r2_marginal')))
 
-    if assoc_row is not None:
-        sp, morph, age_df, age_col, label = assoc_row
-        r = len(species_rows)
+    for k, (sp, morph, age_df, age_col, label) in enumerate(assoc_rows):
+        r = len(species_rows) + k
         for c, (mod, metric_col, metric_label, col_title) in enumerate(modalities):
             L = next(letters)
             res = assoc_primary_trajectories(morph, age_df, primary_regions,
                                              association_regions, species_label=sp,
                                              data_key=mod)
+            if res is not None and sp in FIG3_ASSOC_X_FROM_BASELINE:
+                res = (_from_baseline(res[0]), _from_baseline(res[1]), res[2])
             st = None if res is None else _assoc_primary_test(res[0], res[1])
             panels.append(dict(kind='assoc', letter=L, row=r, col=c, species=sp, label=label,
-                               modality=mod, col_title=col_title, res=res, test=st))
+                               modality=mod, col_title=col_title, res=res, test=st,
+                               age_label=('Years from baseline' if sp in FIG3_ASSOC_X_FROM_BASELINE
+                                          else 'Age (years)')))
             if res is None:
                 report.append(f"{L}  {sp} association vs primary, {col_title}: no data")
                 rows.append(dict(panel=L, species=sp, modality=mod, kind='assoc_vs_primary'))
@@ -1252,18 +1268,18 @@ def figure3_stats(species_rows, region=None, atlas_level=ATLAS_LEVEL,
                                  dz=st['dz']))
 
     text = _figure3_text(report, species_rows, region, fits, atlas_level, hemisphere,
-                         min_sessions, assoc_species if assoc_row is not None else '',
+                         min_sessions, tuple(r[0] for r in assoc_rows),
                          primary_regions, association_regions, title=title)
     return dict(panels=panels, report=report, text=text, table=pd.DataFrame(rows),
-                ncols=len(modalities), nrows=len(species_rows) + int(assoc_row is not None))
+                ncols=len(modalities), nrows=len(species_rows) + len(assoc_rows))
 
 
 def draw_figure3(stats, out_dir, panel_w=3.4, panel_h=2.7, name='Figure3'):
     """
-    Main Figure 3 (3 x 3, a given metric aligned in each column), from figure3_stats:
+    Main Figure 3 (4 x 3, a given metric aligned in each column), from figure3_stats:
       a–c  Human trajectories, association cortex   (surface | thickness | volume)
       d–f  Macaque trajectories, association cortex
-      g–i  Association vs primary cortex, % change from baseline (assoc_species)
+      g–l  Association vs primary cortex, % change from baseline (Human g–i, Macaque j–l)
     Trajectory panels: individual subjects + spline-LMM fit ± 95% CI; inset = linear
     LME slope per year and its p. Association panels: inset = paired-test p.
     Writes <name>.png (300 dpi) and <name>.pdf; returns the paths.
@@ -1304,7 +1320,13 @@ def draw_figure3(stats, out_dir, panel_w=3.4, panel_h=2.7, name='Figure3'):
                 if res is None:
                     empty(ax, 'association / primary regions not found')
                 else:
-                    draw_assoc_vs_primary(ax, *res, legend_fontsize=7)
+                    draw_assoc_vs_primary(ax, *res, legend_fontsize=7,
+                                          age_label=P.get('age_label', 'Age (years)'))
+                    if P['col'] or P['row'] > min(Q['row'] for Q in stats['panels']
+                                                   if Q['kind'] == 'assoc'):
+                        lg_ = ax.get_legend()
+                        if lg_ is not None:
+                            lg_.remove()
                     ax.set_ylabel(f"% {res[2].lower()} change")
                     if not np.isnan(st['p']):
                         ax.text(0.97, 0.03, f"paired {_fmt_p(st['p'])}", transform=ax.transAxes,
@@ -1387,9 +1409,10 @@ def _figure3_text(report, species_rows, region, fits, atlas_level, hemisphere, m
     for sp, *_ in species_rows:
         data.append(f"    {sp}: " + _region_desc(_region_spec(region, sp), fits, sp,
                                                     FIG3_MODALITIES, atlas_level))
-    if assoc_species:
-        data.append(f"  {'abcdefghijklmnopqrstuvwxyz'[ntraj]}–"
-                    f"{'abcdefghijklmnopqrstuvwxyz'[ntraj + 2]}: {assoc_species}; "
+    for k, sp_a in enumerate(assoc_species):
+        a0 = ntraj + 3 * k
+        data.append(f"  {'abcdefghijklmnopqrstuvwxyz'[a0]}–"
+                    f"{'abcdefghijklmnopqrstuvwxyz'[a0 + 2]}: {sp_a}; "
                     f"association = {', '.join(association_regions)}; primary = "
                     f"{', '.join(primary_regions)} (summed within group, finest available atlas "
                     "level among 3/4/2, left hemisphere when available).")
