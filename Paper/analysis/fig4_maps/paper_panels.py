@@ -11,9 +11,10 @@ paper_stats and paper_figures, 2026-11-29). One key message:
      similarity of the residuals (scale centred on 0, same-species blocks framed); the
      sibling test (nearest dataset of the same species, null = species labels shuffled
      over datasets) is in the tables and the legend, not on the figure
-  d  the selection is not circular and harmonises: held-out split-half test (runs chosen
-     on half of the regions, measured on the other half, vs random runs of the same
-     number) | amplitude ratio same / between species, selected vs random runs
+  d  the selection is not circular: held-out split-half test (runs chosen on half of the
+     regions, measured on the other half, vs random runs of the same number)
+  e  the selection harmonises the sites: amplitude ratio same / between species,
+     selected vs random runs
 Supp. 12: a proximity of every dataset, row by row; b similarity of the raw profiles
 (K with the datasets as tips is computed for the tables only: selected vs random n.s.)
 Panels carry no titles (journal style); the legend says what each one shows.
@@ -70,12 +71,13 @@ def panel_c(ctx, pr, out):
     return _matrix(pr["D_res"], ctx.c["species_of_label"], out, diverging=True)
 
 
-MEASURES = (("rel", "Run-to-run r\nwithin dataset"),
-            ("conv", "Dataset profile vs\nother species (r)"))
+MEASURES = (("rel", "Runs of a dataset\nwith each other\n(median run-run r)"),
+            ("conv", "Dataset profile\nvs other species\n(r with LOSO consensus)"))
 
 
 def _heldout_axis(ax, ho, sol_color):
-    """Per dataset: mean of random draws -> selected runs, both on the test half only."""
+    """Per dataset: mean of random draws -> selected runs, both on the test half only;
+    P = selected vs random draws (mean over datasets)."""
     pdt = ho["per_dataset"]
     for g, (m, lab) in enumerate(MEASURES):
         x0 = 2.6 * g
@@ -85,29 +87,35 @@ def _heldout_axis(ax, ho, sol_color):
             ax.plot([x0, x0 + 1], y, color=col, lw=0.7, alpha=0.9)
             ax.plot([x0, x0 + 1], y, ls="", marker="o", ms=2.4, color=col, mec="white",
                     mew=0.3, zorder=3)
-        res = ho[m]
-        ax.text(x0 + 0.5, 1.0, f"{res['n_improved']}/{len(pdt)} up\n{ff4._ptxt(res['p_size'])}",
-                transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=FS - 0.4)
+        ax.text(x0 + 0.5, 1.0, ff4._ptxt(ho[m]["p_size"]), transform=ax.get_xaxis_transform(),
+                ha="center", va="bottom", fontsize=FS - 0.4)
     ax.set_xticks([0, 1, 2.6, 3.6])
     ax.set_xticklabels(["random", "selected"] * 2, fontsize=FS - 0.5)
     for g, (m, lab) in enumerate(MEASURES):
-        ax.text(2.6 * g + 0.5, -0.16, lab, transform=ax.get_xaxis_transform(), ha="center",
+        ax.text(2.6 * g + 0.5, -0.14, lab, transform=ax.get_xaxis_transform(), ha="center",
                 va="top", fontsize=FS - 0.3)
     ax.set_xlim(-0.4, 4.0)
-    ax.set_ylabel("r on held-out regions")
+    ax.set_ylabel("r on regions not used\nby the selection")
 
 
-def panel_d(ho, am, out, width_mm=183, height_mm=52):
+def panel_d(ho, out, width_mm=90, height_mm=52):
+    """Held-out split-half test of the selection."""
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
-    sol_color = fsp._tcol
     with ff4._style():
-        fig, (ax, ax2) = plt.subplots(1, 2, figsize=(width_mm * MM, height_mm * MM),
-                                      gridspec_kw=dict(wspace=0.35))
-        _heldout_axis(ax, ho, sol_color)
-        ff4._ratio_panel(ax2, am, "")
-        ax2.set_xlabel("Amplitude difference, same / between species")
-        ax2.set_ylabel("Density")
-        fig.subplots_adjust(bottom=0.3, top=0.85)
+        fig, ax = plt.subplots(figsize=(width_mm * MM, height_mm * MM))
+        _heldout_axis(ax, ho, fsp._tcol)
+        fig.subplots_adjust(left=0.18, bottom=0.3, top=0.88, right=0.97)
+        return ff4._save(fig, out)
+
+
+def panel_e(am, out, width_mm=90, height_mm=52):
+    """Harmonisation: amplitude ratio same / between species, selected vs random runs."""
+    with ff4._style():
+        fig, ax = plt.subplots(figsize=(width_mm * MM, height_mm * MM))
+        ff4._ratio_panel(ax, am, "")
+        ax.set_xlabel("Amplitude difference, same / between species")
+        ax.set_ylabel("Density")
+        fig.subplots_adjust(left=0.18, bottom=0.3, top=0.88, right=0.97)
         return ff4._save(fig, out)
 
 

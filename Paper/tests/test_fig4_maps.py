@@ -114,7 +114,7 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
         for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
             assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)
     for p in ("a_common_profile_and_datasets", "b_phylogenetic_signal", "c_residual_similarity",
-              "d_heldout_and_harmonisation"):
+              "d_heldout_split_half", "e_amplitude_harmonisation"):
         assert os.path.isfile(os.path.join(out, "Figure_4", "panels", p + ".png")), p
     f = inp.fig4()
     t = f["ph"]["table"]
@@ -128,7 +128,7 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     assert np.isfinite(dk["all"][0]) and dk["random"].shape == (4,)
     assert np.isfinite(f["am"]["ratio"]["selected"])
     sheets = pd.read_excel(os.path.join(out, "Figure_4", "Figure_4_stats.xlsx"), sheet_name=None)
-    assert {"b_phylogeny", "c_sibling", "d_heldout_per_dataset", "d_amplitude_ratio"} <= set(sheets)
+    assert {"b_phylogeny", "c_sibling", "d_heldout_per_dataset", "e_amplitude_ratio"} <= set(sheets)
     # held-out split-half: runs chosen on half of the regions (P80+P20 together), measured
     # on the other half. The synthetic selection = least noisy runs, and the LOSO score on
     # half A also prefers them, so the within-dataset agreement on half B must rise.

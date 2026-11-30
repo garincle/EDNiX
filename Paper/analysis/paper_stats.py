@@ -284,8 +284,8 @@ def figure4(inp):
        c  dataset x dataset similarity of the residuals; sibling hits vs label shuffles
        d  held-out split-half test: runs chosen on half of the regions, measured on the
           other half (within-dataset run-to-run r, r with the other species), vs random
-          runs of the same number | amplitude ratio same / between species, selected vs
-          random runs (harmonisation)
+          runs of the same number
+       e  amplitude ratio same / between species, selected vs random runs (harmonisation)
     a-c and the ratio: 3D group maps (fig4_maps); d left: per-run vectors (the objects
     the selection scores). Former panels in Paper/analysis/archive/fig4_exploration."""
     f = inp.fig4()
@@ -298,8 +298,8 @@ def figure4(inp):
         c_sibling=sib["table"],
         d_heldout_summary=ho["table"],
         d_heldout_per_dataset=ho["per_dataset"],
-        d_amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
-        d_amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
+        e_amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
+        e_amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
     return dict(tables=tables, lines=lines, draw=f)
 
 

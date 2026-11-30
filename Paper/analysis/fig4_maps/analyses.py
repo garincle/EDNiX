@@ -129,6 +129,32 @@ def _row(analysis, group, measure, value, p_species=np.nan, null=None, side="hig
     return r
 
 
+def _diagnose_stored(ctx, d, group, rows, a, b, ok):
+    """Why the stored figure map of `group` differs from the mean of its runs: compare
+    the runs in its input_runs/ with the runs of the selection, and name the values that
+    differ. Only the stored map (surface figures) is concerned; the analyses rebuild
+    every profile from the run maps."""
+    L, lab = ctx.log, ctx.labels[d]
+    path = ctx.maps.get(lab, {}).get(group)
+    if path is None:
+        L(f"      {lab} {group}: no stored map path")
+        return
+    try:
+        stored = set(fd.input_runs(path))
+    except FileNotFoundError as e:
+        L(f"      {lab} {group}: {e}")
+        return
+    want = set(ctx.keys_of(d, rows))
+    L(f"      {lab} {group}: {path} (modified {time.ctime(os.path.getmtime(path))})")
+    L(f"      input_runs/ {len(stored)} runs, selection {len(want)} runs, common "
+      f"{len(stored & want)}; only in map: {sorted(stored - want)[:5]}; only in selection: "
+      f"{sorted(want - stored)[:5]}")
+    names = np.array(ctx.c["common"], dtype=object)[ok]
+    worst = np.argsort(-np.abs(a[ok] - b[ok]))[:3]
+    L("      largest differences: " + ", ".join(
+        f"{names[i]} {a[ok][i]:+.3f} vs {b[ok][i]:+.3f}" for i in worst))
+
+
 # ── Fig. 4a: phylogenetic signal of the 3D maps ─────────────────────────────────────────
 def phylogeny(ctx, n_draws=100):
     L, T, sp, sps = ctx.log, ctx.T, ctx.sp_of_ds, ctx.sps
@@ -142,8 +168,10 @@ def phylogeny(ctx, n_draws=100):
                 L(f"    {lab:<20}{g:<11} no stored profile")
                 continue
             ok = np.isfinite(a) & np.isfinite(b)
-            L(f"    {lab:<20}{g:<11} r = {fs.corr(a, b):.4f}, max |diff| = "
-              f"{np.max(np.abs(a[ok] - b[ok])):.2e}")
+            diff = np.abs(a[ok] - b[ok])
+            L(f"    {lab:<20}{g:<11} r = {fs.corr(a, b):.4f}, max |diff| = {np.max(diff):.2e}")
+            if np.max(diff) > 1e-3:
+                _diagnose_stored(ctx, d, g, rows, a, b, ok)
     P_all = ctx.prof3d({d: None for d in ctx.sets})
     Cg, Cs = fs.commons(P_all, sp, sps)
     P_sel = ctx.prof3d(ctx.idx_sel)
