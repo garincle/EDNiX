@@ -18,10 +18,27 @@ from modalities.anat.loop1 import acpcalign
 from modalities.anat import norm2template
 
 
+def _template_res_stale(res_file, template, zooms):
+    """(rebuild?, recorded source) for the cached template resampled at the reference resolution: rebuilt when it
+    is missing, when it was made from another template (source recorded in its .json; none recorded = rebuild once),
+    when the template is newer, or when the resolution differs"""
+    try:
+        with open(res_file.replace('.nii.gz', '.json')) as f:
+            src = json.load(f).get('Sources', '')
+    except (OSError, ValueError):
+        src = ''
+    if not os.path.exists(res_file):
+        return True, src
+    stale = (src != template or os.path.getmtime(template) > os.path.getmtime(res_file) or
+             not all(round(abs(a - b), 10) == 0 for a, b in zip(zooms, nib.load(res_file).header.get_zooms()[:3])))
+    return stale, src
+
+
 def clean_anat(Align_img_to_template, bids_dir, listTimage, list_transfo, ID, Session,
                type_norm, data_path,masking_img, brain_skullstrip_1, BASE_SS_coregistr,
                BASE_SS_mask, BASE_SS, IgotbothT1T2, check_visualy_each_img, check_visualy_final_mask,overwrite, anat_ref_path,
-               sing_afni,sing_fsl,sing_fs, sing_itk, sing_wb,sing_synstrip,Unetpath, Skip_step, diary_file,preftool):
+               sing_afni,sing_fsl,sing_fs, sing_itk, sing_wb,sing_synstrip,Unetpath, Skip_step, diary_file,preftool,
+               acpc_subject_ref=None):
 
     _,  dir_transfo,_, dir_prepro, _, volumes_dir, _, masks_dir = getpath.anat(data_path,
                                                                      '', '', False, False, 'native')
@@ -55,20 +72,27 @@ def clean_anat(Align_img_to_template, bids_dir, listTimage, list_transfo, ID, Se
     # Usage
     orient_meanimg = get_orientation.get_orientation_nibabel(opj(dir_prepro_ref, anat_ref_path[0] + '_space-raw_desc-reorient_' + type_norm + '.nii.gz'))
 
-    needs_resample = (
-            not os.path.exists(BASE_SS_anat_res) or
-            not all(round(abs(a - b), 10) == 0
-                    for a, b in zip(img.header.get_zooms()[:3],
-                                    nib.load(BASE_SS_anat_res).header.get_zooms()[:3])))
+    # BASE_SS_anat_res is shared by the whole BIDS: rebuilt when the resolution changes AND when the template changes
+    # (species / reference changed in the launcher). It used to be reused on the resolution alone, so a BIDS first run
+    # with another species kept the old template (Babouin_Adrien: macaque template while species='Baboon').
+    # The source is recorded in BASE_SS_anat_res.json; a cache without it is rebuilt once (same command, same output).
+    sidecar = BASE_SS_anat_res.replace('.nii.gz', '.json')
+    needs_resample, cached_source = _template_res_stale(BASE_SS_anat_res, BASE_SS, img.header.get_zooms()[:3])
     if needs_resample:
-        command = (sing_afni + '3dresample' + overwrite +
+        if os.path.exists(BASE_SS_anat_res) and cached_source != BASE_SS:
+            run_cmd.msg('WARNING: ' + BASE_SS_anat_res + ' was made from ' + (cached_source or 'an unrecorded template') +
+                        ', the template is now ' + BASE_SS + ': rebuilt', diary_file, 'WARNING')
+        command = (sing_afni + '3dresample -overwrite' +
                    ' -orient ' + orient_meanimg +
                    ' -prefix ' + BASE_SS_anat_res +
                    ' -dxyz ' + delta_x + ' ' + delta_y + ' ' + delta_z +
                    ' -rmode Cu -input ' + BASE_SS)
         run_cmd.run(command, diary_file)
+        with open(sidecar, 'w') as f:
+            json.dump({'Sources': BASE_SS, 'Description': 'Template resampled to the resolution / orientation of the '
+                                                          'reference session (3dresample, AFNI).'}, f, indent=2)
     else:
-        run_cmd.msg("OK, same resolution — BASE_SS_anat_res reuse.", diary_file, 'OKGREEN')
+        run_cmd.msg("OK, same template and resolution — BASE_SS_anat_res reuse.", diary_file, 'OKGREEN')
 
     refnb1 = 0
     for i, j in enumerate(list_transfo):
@@ -79,7 +103,8 @@ def clean_anat(Align_img_to_template, bids_dir, listTimage, list_transfo, ID, Se
                                                                    anat_input1 + masking_img + '.nii.gz',
                                                                    output4mask, masking_img, dir_prepro, masks_dir,
                                                                    BASE_SS_coregistr, BASE_SS_mask, list_transfo[refnb1]["type_of_transform"], ID, list_transfo[refnb1]["affmetric"],
-                                                                   check_visualy_final_mask, sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip, Unetpath, diary_file, preftool)
+                                                                   check_visualy_final_mask, sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip, Unetpath, diary_file, preftool,
+                                                                   anat_ref_path=anat_ref_path)
 
     nl = 'Run anat._2_clean_anat.clean_anat (section after skulls stripping)'
     run_cmd.msg(nl, diary_file,'HEADER')
@@ -129,8 +154,56 @@ def clean_anat(Align_img_to_template, bids_dir, listTimage, list_transfo, ID, Se
                            list_transfo[refnb2]["affmetricT"], list_transfo[refnb2]["affmetric"],
                            list_transfo[refnb2]["interpol"], diary_file, '_desc-64_' + type_norm)
 
+    elif Align_img_to_template == 'IntraBIDS':
+        # acpc through the BIDS reference session (anat_ref_path): the reference on the template (similarity, scale
+        # removed, enlarged grid); every other session with the registration of the IntraBIDS skull strip on that
+        # reference, composed with its acpc. acpc_subject_ref is no longer used (kept for the call signature).
+        big_grid = opj(bids_dir, 'BASE_SS_anat_res_IntraBIDS.nii.gz')
+        if (str(ID), str(Session)) == (str(anat_ref_path[0]), str(anat_ref_path[1])):
+            # root: similarity on the template, rotation kept, enlarged template grid (written here)
+            run_cmd.msg('INFO: acpc IntraBIDS: ' + ID + ' session ' + str(Session) + ' is the BIDS reference, '
+                        'aligned on the template (similarity, scale removed)', diary_file, 'OKGREEN')
+            norm2template.acpc_root_similarity(ID, anat_input2 + type_norm + '.nii.gz', output4mask, dir_prepro,
+                                               BASE_SS_anat_res, big_grid, dir_transfo,
+                                               list_transfo[refnb2]["affmetricT"], list_transfo[refnb2]["affmetric"],
+                                               list_transfo[refnb2]["interpol"], diary_file, '_desc-64_' + type_norm)
+        else:
+            # every other session: the registration of the IntraBIDS skull strip (step 1) on the BIDS reference,
+            # composed with the acpc of the BIDS reference
+            _, ref_transfo, _, _, _, _, _, ref_masks = getpath.anat(anat_ref_path[2], '', '', False, False, 'native')
+            ref_mat = opj(ref_transfo, 'acpc_0GenericAffine.mat')
+            if not opi(ref_mat):
+                run_cmd.msg('WARNING: acpc IntraBIDS: no acpc matrix for the BIDS reference ' + str(anat_ref_path[0]) +
+                            ' session ' + str(anat_ref_path[1]) + ' (run its loop1 first): ' + ID + ' session ' +
+                            str(Session) + ' aligned on the template', diary_file, 'WARNING')
+                norm2template.acpc(ID, anat_input2 + type_norm + '.nii.gz', output4mask, dir_prepro,
+                                   BASE_SS_anat_res, dir_transfo, list_transfo[refnb2]["type_of_transform"],
+                                   list_transfo[refnb2]["affmetricT"], list_transfo[refnb2]["affmetric"],
+                                   list_transfo[refnb2]["interpol"], diary_file, '_desc-64_' + type_norm)
+            else:
+                grid = big_grid if opi(big_grid) else BASE_SS_anat_res
+                run_cmd.msg('INFO: acpc IntraBIDS of ' + ID + ' session ' + str(Session) + ' on the BIDS reference ' +
+                            str(anat_ref_path[0]) + ' session ' + str(anat_ref_path[1]) + ', grid ' + grid,
+                            diary_file, 'OKGREEN')
+                norm2template.acpc_intrabids(ID, anat_input2 + type_norm + '.nii.gz',
+                                             anat_input1 + masking_img + '.nii.gz', dir_prepro,
+                                             anat_ref_path, masking_img, ref_mat, grid, dir_transfo, Unetpath,
+                                             sing_afni, list_transfo[refnb2]["interpol"], diary_file,
+                                             '_desc-64_' + type_norm)
+                os.makedirs(opj(bids_dir, 'QC', 'align_rigid_to_ref'), exist_ok=True)
+                qc_img = opj(dir_prepro, ID + '_space-acpc_desc-QCref_' + masking_img + '.nii.gz')
+                ants.image_write(ants.apply_transforms(fixed=ants.image_read(grid),
+                                                       moving=ants.image_read(anat_input1 + masking_img + '.nii.gz'),
+                                                       transformlist=[opj(dir_transfo, 'acpc_0GenericAffine.mat')],
+                                                       interpolator='linear'), qc_img)
+                ref_qc = [f for f in (opj(ref_masks, anat_ref_path[0] + '_space-acpc_mask.nii.gz'),
+                                      opj(ref_masks, anat_ref_path[0] + '_space-acpc_desc-step1_mask.nii.gz')) if opi(f)]
+                QC_plot.mosaic(qc_img, ref_qc[0] if ref_qc else qc_img,
+                               opj(bids_dir, 'QC', 'align_rigid_to_ref',
+                                   ID + '_' + str(Session) + '_' + masking_img + '_align_rigid_to_ref.png'))
+
     else:
-        nl = 'ERROR: Align_img_to_template need to be define as string ("No" or "Ants")'
+        nl = 'ERROR: Align_img_to_template need to be define as string ("No", "Ants" or "IntraBIDS")'
         raise Exception(run_cmd.error(nl, diary_file))
 
 

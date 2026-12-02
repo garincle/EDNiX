@@ -10,7 +10,8 @@ from modalities.anat.loop1 import _1_correct_orient
 
 def run(ID, Session, data_path, path_rawanat,BIDStype, listTimage,otheranat, listTimage_orig, type_norm, orientation,IgotbothT1T2, force_myelin_same_space, Align_img_to_template,list_transfo,masking_img,
         brain_skullstrip_1, anat_ref_path, BASE_SS_coregistr, BASE_SS_mask, BASE_SS,check_visualy_each_img,check_visualy_final_mask, overwrite,bids_dir,Skip_step,
-        MNIBcorrect_indiv,animalPosition,humanPosition,sing_afni, sing_fsl, sing_fs, sing_itk,sing_wb, sing_synstrip, Unetpath,preftool):
+        MNIBcorrect_indiv,animalPosition,humanPosition,sing_afni, sing_fsl, sing_fs, sing_itk,sing_wb, sing_synstrip, Unetpath,preftool,
+        acpc_subject_ref=None):
 
     NL1 = '############################ work on subject: ' + str(ID) + ' Session ' + str(Session) + ' BLOCK 1 ##################################'
     run_cmd.printcolor(NL1, 'HEADER')
@@ -61,7 +62,8 @@ def run(ID, Session, data_path, path_rawanat,BIDStype, listTimage,otheranat, lis
                                  BASE_SS_coregistr, BASE_SS_mask, BASE_SS, IgotbothT1T2, check_visualy_each_img,
                                  check_visualy_final_mask, overwrite, anat_ref_path,
                                  sing_afni, sing_fsl, sing_fs, sing_itk, sing_wb, sing_synstrip,
-                                 Unetpath, Skip_step, diary_file, preftool)
+                                 Unetpath, Skip_step, diary_file, preftool,
+                                 acpc_subject_ref=acpc_subject_ref)
 
     if 'itk_1' in Skip_step:
         run_cmd.msg('INFO: skip step itk_1', diary_file, 'OKGREEN')
@@ -82,4 +84,5 @@ def run(ID, Session, data_path, path_rawanat,BIDStype, listTimage,otheranat, lis
                 IgotbothT1T2, check_visualy_each_img,
                 check_visualy_final_mask, overwrite, anat_ref_path,
                 sing_afni, sing_fsl, sing_fs, sing_itk, sing_wb,
-                sing_synstrip, Unetpath, Skip_step, diary_file, preftool)
+                sing_synstrip, Unetpath, Skip_step, diary_file, preftool,
+                acpc_subject_ref=acpc_subject_ref)
