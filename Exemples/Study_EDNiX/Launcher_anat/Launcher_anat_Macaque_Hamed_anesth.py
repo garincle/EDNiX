@@ -56,7 +56,10 @@ masking_img = 'T1w' # could be T1w or T2w (if left empty it will be set to "type
 # if you don't know anything about it : leave it empty
 # "AHF" stands for "Animal Head First",  "AFF" stands for "Animal Feet First", "humanlike" means no change to be done.
 humanPosition     = ['humanlike']
-orientation       = '' # "LPI" or ''
+# Quito (dcm2niix, header RAS): sphinx position stored as a supine human, header P = true S, header I = true P
+# (Clément 2026-12-02), L/R unchanged (proper rotation) -> true axes R, I, A = AFNI code 'LSP' (AFNI letter = side
+# the axis starts from). Only Quito is processed by this launcher.
+orientation       = 'LSP' # "LPI" or ''
 animalPosition    = ['humanlike'] # valid only for species smaller than humans
 
 ### masking and skull stripping ----------------------------------------------------------------------------------------

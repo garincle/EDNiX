@@ -35,7 +35,10 @@ endfmri     = '*_task-rest_*.nii.gz' # string
 endjson     = '*_task-rest_*.json' # string
 endmap      = '*_map.nii.gz' # string
 humanPosition     = ['']
-orientation       = '' # dcm2niix headers (the awake BIDS_BenHamed needed 'LPI'); check QC_bidsify/*.png first
+# dcm2niix header LSP (nibabel) for every run: header I = true P, header A = true I (Clément 2026-12-02), same
+# rotation as Quito's anat, L/R unchanged -> true axes L, A, S = AFNI code 'RPI' (AFNI letter = side the axis
+# starts from). Same scanner position for the 3 animals (same protocol, NEUROCIM 2018).
+orientation       = 'RPI'
 animalPosition    = [''] # valid only for species smaller than humans
 ## prior anat processing
 coregistration_longitudinal = False #True or False
