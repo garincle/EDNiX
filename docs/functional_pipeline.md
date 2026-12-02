@@ -31,7 +31,19 @@ Entry point: `modalities/fMRI/_0_Pipeline_launcher.preprocess_fmri`. Every param
 
 Motion is estimated with ANTs (`BOLDRigid`) on each run. When the orientation fix changes the image frame, the motion matrices are re-estimated in the reoriented frame, so that rotations are applied about the right axes.
 
-Framewise displacement (FD) converts rotations into millimetres on a sphere of the same volume as the brain, and the censoring threshold is scaled with the same radius: 0.5 mm for a 1200 cm³ human brain, about 0.2 mm for a macaque and 0.04 mm for a mouse. Censored volumes are excluded from the regression and from the normalisation. No cross-species threshold is established in the literature: report the proportion of censored volumes per species.
+Framewise displacement (FD) is the FD of Power et al. (2012): the sum of the absolute changes of the 6 motion parameters (L1 norm), the 3 rotations converted to millimetres as arc lengths on a sphere of radius r (`modalities/fMRI/fd_censor.py`). For a human, r = 50 mm and the default threshold is 0.5 mm, exactly the FD and the threshold of fMRIPrep (Esteban et al., 2019). In other species, r is scaled by the linear size of the brain, r = 50 mm × (M / M_human)^(1/3), M being the adult brain mass of the species (`fd_censor.SPECIES_BRAIN_MASS`, mostly isotropic fractionator data of the Herculano-Houzel lab), and so is the threshold: the criterion is the same displacement relative to the brain in every species.
+
+| `fd_level` | human threshold | % of r | macaque (r = 19.3 mm) | mouse (r = 3.3 mm) |
+|---|---|---|---|---|
+| `'strict'` | 0.2 mm (Power et al., 2014) | 0.4 % | 0.077 mm | 0.013 mm |
+| `'medium'` | 0.3 mm | 0.6 % | 0.116 mm | 0.020 mm |
+| `'loose'` (default) | 0.5 mm (Power et al., 2012; fMRIPrep) | 1 % | 0.193 mm | 0.033 mm |
+
+A volume above the threshold and the volume before it are censored: they are excluded from the regression and from the normalisation. The only floor is 0.1 voxel (precision of the rigid motion estimate). `fd_threshold` (mm) overrides the rule for every subject of the launcher; `fd_brain_volume_cm3` overrides the species table (for example a breed of dog much larger or smaller than the table value). Without a table entry, the volume of the motion mask is used, then, as a last resort, the voxels of the mean EPI above 15 % of its mean (which include skull and muscles and overestimate the brain). Step 1 writes, per run, `<run>_space-func_desc-fd.1D` (FD of each volume) and `<run>_space-func_desc-fd.json` (definition, r, threshold, level, volumes censored, exclusion decision) in the preprocessing folder of the run (`raw/preprocessing/`, next to `raw/matrices/`), and warns when the head in the EPI is more than 4 times larger than the brain of the species in linear size (voxel size of the header not in mm, for example ×10 in small animals).
+
+**Run exclusion.** After censoring, a run with more than half of its volumes censored (`run_max_censored=0.5`), or a run of at least 5 min with less than 5 min left (`run_min_minutes=5.0`, Power et al., 2014), is left out of steps 7 to 11 and 13 (denoising, maps, matrices, specificity); its QC (step 12) is still written with the reason. A session whose runs are all left out skips those steps. `None` disables either rule.
+
+Before December 2026, FD was the Euclidean norm of the 6 changes, r the radius of the sphere of the brain volume (65.9 mm for a human), and the threshold 0.5 mm × (r / 65.9)^0.5 clipped to [0.1, 0.5] mm: more lenient than fMRIPrep in every species and 1.5 times more lenient in a macaque than in a human. Outputs of older runs keep that censoring until step 1 is run again. No cross-species threshold is established in the literature: report the proportion of censored volumes and of excluded runs per species.
 
 ## Distortion correction
 

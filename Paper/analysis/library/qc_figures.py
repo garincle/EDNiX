@@ -31,7 +31,7 @@ Supplementary Figure 6 -- resting-state fMRI QC, one point per BOLD run.
   second row (time series)
   e  temporal SNR           f  mean framewise displacement (Power et al. 2012, the FD used for
                                censoring, in % of the brain radius r of the species; see
-                               Supplementary Figure 17). Runs whose QC predates the species-scaled
+                               Supplementary Figure 16). Runs whose QC predates the species-scaled
                                FD only have the Jenkinson FD in mm: until step 1 and the QC are
                                re-run, the panel shows it and its axis says so.
   g  Jaccard overlap of the functional and anatomical brain masks

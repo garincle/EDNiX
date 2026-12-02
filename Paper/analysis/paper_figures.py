@@ -26,9 +26,9 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
   supp12   a proximity rows (F16b), b raw similarity
   supp11    selection vs variability levels (F20)
   supp14   a SD of run r with the kept map (F9), b QC vs that r (F10)
-  supp16   awake vs anaesthetised: state maps, fingerprints, profile similarity
+  supp16   head-motion censoring scaled to brain size         library/fd_censoring_figure.py
+  state_maps (retired) awake vs anaesthetised: state maps, fingerprints, profile similarity
            (fmri_fingerprints/state_maps_figure.py; maps: Paper/run_selection/state_group_maps.py)
-  supp17   head-motion censoring scaled to brain size         library/fd_censoring_figure.py
   stable1  Supplementary Table 1, acquisition parameters (library/acquisition_table.py)
 fMRI panels: fmri_fingerprints/ (fingerprints.py, profile_stats.py, paper_panels.py,
 supp_panels.py), the drawing functions of the former Fig5 pipeline.
@@ -268,22 +268,22 @@ def fdg_pairs(res, inp, paper_dir=None):
     return mmf.draw_supp_pairs(res["draw"]["pet"], pst.out_base("fdg_pairs", paper_dir))
 
 
-def supp17(res, inp, paper_dir=None):
+def supp16(res, inp, paper_dir=None):
     from Paper.analysis.library import fd_censoring_figure as fdf
     d = res.get("draw") or {}
     if d.get("df") is None or d["df"].empty:
-        print("  [supp17] no FD file found: figure skipped")
+        print("  [supp16] no FD file found: figure skipped")
         return None
-    return fdf.plot_supp17(d["df"], d["fd_pct"], pst.out_base("supp17", paper_dir))
+    return fdf.plot_supp16(d["df"], d["fd_pct"], pst.out_base("supp16", paper_dir))
 
 
-def supp16(res, inp, paper_dir=None):
+def state_maps(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import state_maps_figure as smf
     if not res.get("draw"):
         return None
     c = inp.fmri()
     return smf.draw(res["draw"]["stats"], c["common"], c["order"], c["region_mask"],
-                    pst.out_base("supp16", paper_dir), pct=res["draw"]["pct"])
+                    pst.out_base("state_maps", paper_dir), pct=res["draw"]["pct"])
 
 
 def stable1(res, inp, paper_dir=None):

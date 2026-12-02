@@ -1,6 +1,6 @@
 """
 Supplementary figure: awake vs anaesthetised, inside the datasets that hold both states
-(paper section supp16; group maps computed by Paper/run_selection/state_group_maps.py).
+(paper section state_maps, retired; group maps computed by Paper/run_selection/state_group_maps.py).
 
 One row per dataset (Mouse, Marmoset_Hori):
   a  retrosplenial seed map (mean Fisher z) of the runs of each state, on the dataset's
@@ -184,7 +184,7 @@ def draw(stats, common, order, region_mask, out_base, pct=90.0):
     summ, pairs, profs = stats["summary"], stats["pairs"], stats["profiles"]
     labels = list(summ["label"])
     if not labels:
-        print("  [supp16] no dataset holding both states -- skipped")
+        print("  [state_maps] no dataset holding both states -- skipped")
         return None
     o = np.arange(len(common)) if order is None else np.asarray(order)
     mask = (np.ones(len(common), bool) if region_mask is None

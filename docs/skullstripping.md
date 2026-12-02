@@ -12,6 +12,7 @@ Two orchestrators choose the method from its name: `modalities/anat/skullstrip/S
 | FSL BET | `_bet<F>` (for example `_bet070`), `bet2_ANTS` |
 | Template projection (ANTs, AFNI 3dQwarp) | `Custum_ANTS_NL`, `Custum_ANTS_Garin`, `CustumANTSGarin_<dil>`, `QWARP`, `Custum_QWARP`, `Custum_QWARPT2`, `Custum_QWARPT2_dil` |
 | Deep learning | `synthstrip`, `muSkullStrip_Human`, `muSkullStrip_macaque`, `muSkullStrip_cross_species`, `muSkullStrip_cross_species_dil`, `muSkullStrip_cross_speciesV2`, `muSkullStrip_cross_speciesV2_dil` (cross-species U-Net `model-legacy-ep9`, without or with the 10/-10 closing of `_dil`), `Custum_Macaque2` (macaque U-Net with a 3-voxel dilation) |
+| Registration to a session of the same BIDS (`modalities/anat/skullstrip/intrabidsmask.py`) | `IntraBIDS`, `IntraBIDS_<n>`: the reference session (`anat_ref_path`) is registered to each subject, and its brain mask (its `_final_mask` if it exists, else `muSkullStrip_cross_speciesV2` on the reference) is carried to the subject: step 1 rigid on the whole head + dilation (default 8 voxels), step 2 affine + SyN on the first skull-strip + closing (default 0); `<n>` sets the dilation / closing. A warning is printed when the subject / reference brain volume ratio is outside 0.6-1.6 |
 | Other | `NoSkullStrip` (positive voxels), `Manual` |
 
 The U-Net methods read their model from `Singularity_library/Singularity/NHP-BrainExtraction/UNet_Model/models/` (`model-legacy-ep9` for the V2 methods must be copied there).

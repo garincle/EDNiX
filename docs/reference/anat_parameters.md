@@ -53,7 +53,7 @@ Identifiers accepted by `Skip_step`: the listed steps are skipped.
 | `brain_skullstrip_2` | required | Fine skull-stripping method |
 | `template_skullstrip` | required | Skull-stripping method for study/session template |
 | `list_transfo` | required | Parameters for rigid and nonlinear transformations |
-| `Align_img_to_template` | required | Coregistration tool/method |
+| `Align_img_to_template` | required | acpc rigid alignment of loop1: 'Ants' (on the template, default), 'No' (none) or 'IntraBIDS' (the BIDS reference session on the template with a similarity whose scale is removed; every other session with the registration of the IntraBIDS skull strip on that reference, composed with its acpc) |
 | `MNIBcorrect_indiv` | required | Bias field correction method ('N4', 'N3', or '') |
 | `fMRImasks` | required | Type of fMRI masks to generate ('aseg' or 'custom') |
 | `reference` | `'EDNiX'` | Reference dataset or session |
@@ -67,3 +67,4 @@ Identifiers accepted by `Skip_step`: the listed steps are skipped.
 | `overwrite_option` | `True` | Overwrite existing files |
 | `preftool` | `'ITK'` | Preferred QC visualization tool ('ITK' or 'freeview') |
 | `doBALSAspace` | `False` | Human, chimpanzee and macaque: also bring the subject to the BALSA template space (S1200, CY29, MY19), resample its surfaces to fs_LR, and for the macaque build the BALSA atlas in native space. |
+| `stytemplate_existing` | `'backup'` | what to do with an existing bids_dir/sty_template when the study template is rebuilt: 'backup' (default: renamed sty_template_old_<date>) or 'delete' (deleted); no question asked, so it works the same with nohup / run_all_ednix |
