@@ -34,7 +34,7 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Fig. 1 | atlas surfaces (Workbench scenes) + hierarchy (sunburst) | `library/figure1_surfaces.py`, `library/atlas_sunburst.py` |
 | Fig. 2 | cortical morphometry, atlas level 2, bilateral, log10 | `library/morphometry_figure.py` |
 | Fig. 3 | longitudinal morphometry (association cortex, BIDS_Park and BIDS_Zhu_Garin; macaque association vs primary) | `library/longitudinal.py` |
-| Fig. 4 | one message on the 3D group maps: a common profile + each dataset vs its LOSO consensus, b K_mult of the all-runs maps (exact 7! P), c residual similarity, d sibling hits vs label shuffles + amplitude ratio (selection harmonises); exploration archived in `archive/fig4_exploration/` | `fig4_maps/` (`paper_panels.py`), `fmri_fingerprints/figure4_panels.py` |
+| Fig. 4 | one message on the 3D group maps: a common profile + each dataset vs its LOSO consensus, b K_mult of the all-runs maps (exact 7! P), b K_mult + c residual similarity drawn as one figure (bottom of c level with the x axis of b), d held-out split-half test, e amplitude ratio (selection harmonises); a with the dataset radars wrapped around the common profile (`FIG4_A_COLS`); exploration archived in `archive/fig4_exploration/` | `fig4_maps/` (`paper_panels.py`), `fmri_fingerprints/figure4_panels.py` |
 | Fig. 5 | its result: seed maps, selected vs excluded runs (5a) | `fmri_fingerprints/paper_panels.py` |
 | Fig. 6 | multimodal profile: a-c FDG bratio (human, macaque), b / d reproducibility within species, e regional bratio vs the pooled macaques, f macaque - human, g multimodal fingerprints | `library/multimodal_figure.py`, `library/multimodal_profiles.py`, `library/pet_datasets.py` |
 | Supp. 1 | schematic: spatial registration of the anatomical module (example session of BIDS_Zhu_Garin, else synthetic) | `library/schematic_anat.py` |
@@ -52,7 +52,8 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Supp. 12 | proximity rows (F16b) | `fmri_fingerprints/supp_panels.py` |
 | Supp. 13 | a selection scores (F3), b r with the criterion by arousal state (6c), c kept units per state | `fmri_fingerprints/` |
 | Supp. 14 | a SD of run r with the kept map (F9), b QC vs that r (F10, random-effects meta-analysis) | `fmri_fingerprints/supp_panels.py` |
-| Supp. 15 | similarity of the regional FDG profiles between pairs of subjects (same subject / other session, within dataset, between human datasets, human vs macaque) | `library/multimodal_figure.py` |
+| Supp. 15 | FDG difference map of every pair of datasets (each human − each macaque, Castrillon − Merida, Garin − Tremblay), region-wise test per pair | `library/multimodal_figure.py` (`pair_differences`, `draw_supp_pair_differences`) |
+| (retired) | similarity of the regional FDG profiles between pairs of subjects: section `fdg_pairs`, runnable by name | `library/multimodal_figure.py` |
 | Supp. Table 1 | acquisition parameters per dataset (BIDS sidecars + NIfTI headers; a fMRI, b anatomy) | `library/acquisition_table.py` |
 
 Numbering of the V4 manuscript (supplementary figures renumbered by first citation, PR #88).

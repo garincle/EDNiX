@@ -40,8 +40,12 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
   supp13    scores and arousal state        selection scores; r with the criterion by state;
                                             units kept per state
   supp14    run dispersion and QC           SD of r with the kept map; QC meta-analysis
+  supp15    FDG difference, every pair of   difference of the group means a - b and region-wise test
+            datasets (Clément 2026-12-02)      (BH-FDR within pair): each human - each macaque, and the
+                                               two datasets of each species
   (retired 2026-11-29, not in SECTIONS, runnable by name:)
-  supp15    FDG profile similarity          pairs of subjects by class, label-permutation test
+  fdg_pairs FDG profile similarity          pairs of subjects by class, label-permutation test
+            (former supp15, renamed 2026-12-02 when supp15 became the pair differences)
   supp16    awake vs anaesthetised          per state (datasets with both): n runs / animals,
                                             r between state profiles, animal-pair r (descriptive)
   stable1   acquisition parameters          per dataset: n, field, scanner, TR, TE, flip, voxel,
@@ -79,9 +83,9 @@ FIG4_PROFILES = "all"
 
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp8", "supp9", "supp10", "supp11", "supp12",
-            "supp13", "supp14", "stable1")
-# Removed from the paper on 2026-11-29 (Clément); still runnable by name: run(("supp15",))
-RETIRED = ("supp15", "supp16")
+            "supp13", "supp14", "supp15", "stable1")
+# Removed from the paper on 2026-11-29 (Clément); still runnable by name: run(("fdg_pairs",))
+RETIRED = ("fdg_pairs", "supp16")
 FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               figure4="Figure_4", figure5="Figure_5", figure6="Figure_6", supp1="Supp_Fig_01",
               supp2="Supp_Fig_02", supp3="Supp_Fig_03", supp4="Supp_Fig_04",
@@ -89,6 +93,7 @@ FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               supp6="Supp_Fig_06", supp8="Supp_Fig_08", supp9="Supp_Fig_09", supp10="Supp_Fig_10",
               supp13="Supp_Fig_13", supp12="Supp_Fig_12", supp11="Supp_Fig_11",
               supp14="Supp_Fig_14", supp15="Supp_Fig_15", supp16="Supp_Fig_16",
+              fdg_pairs="Supp_Fig_FDG_pair_similarity_retired",
               stable1="Supp_Table_01")
 
 
@@ -336,7 +341,7 @@ def figure5(inp):
 
 def figure6(inp):
     """Multimodal profile: a-c bratio of the FDG datasets (two human, one or two macaque), b / d reproducibility within
-    each species, e regional bratio vs the macaques pooled, f macaque - human, g multimodal fingerprints
+    each species, e regional bratio vs the macaques pooled, f human - macaque, g multimodal fingerprints
     (library/multimodal_figure.py, library/pet_datasets.py)."""
     from Paper.analysis.library import multimodal_figure as mmf
     st = inp.multimodal()
@@ -363,7 +368,7 @@ def figure6(inp):
                      f"{g.pearson_r_ci_high:.3f}], Spearman = {g.spearman_r:.3f}, Lin CCC = {g.lin_ccc:.3f} "
                      f"[{g.lin_ccc_ci_low:.3f}, {g.lin_ccc_ci_high:.3f}], mean |diff| = {g.mean_abs_difference:.3f}")
     sd = pet["species_diff"]
-    lines.append(f"F  {mmf.REFERENCE_SPECIES} - {mmf.SPECIES[0]} (dataset means averaged within species): "
+    lines.append(f"F  {mmf.SPECIES[0]} - {mmf.REFERENCE_SPECIES} (dataset means averaged within species): "
                  + ", ".join(f"{k} {v:+.3f}" for k, v in sd.sort_values().items()))
     bt = pet["between"]
     lines.append(f"C  {bt.dataset.iat[0]} - {bt.reference.iat[0]}: {int((bt.q_fdr < mmf.ALPHA).sum())} of {len(bt)} "
@@ -690,6 +695,24 @@ def supp14(inp):
 
 
 def supp15(inp):
+    """Regional FDG difference between every pair of datasets (Clément 2026-12-02): each human dataset minus each
+    macaque dataset (sign of Figure 6f) and the two datasets of each species; difference of the group means and
+    region-wise test of a vs b (multimodal_figure.TEST, BH-FDR across regions within the pair)."""
+    from Paper.analysis.library import multimodal_figure as mmf
+    pet = inp.multimodal()["pet"]
+    pairs = mmf.pair_differences(pet)
+    lines = [f"level {mmf.LEVEL}, {pairs.region.nunique()} regions, test {mmf.TEST} ({mmf.N_PERM} permutations), "
+             f"BH-FDR within pair; difference = mean of the first dataset - mean of the second"]
+    for pair, g in pairs.groupby("pair", sort=False):
+        lines.append(f"{pair} (n {int(g.n_a.iloc[0])} / {int(g.n_b.iloc[0])}): q < {mmf.ALPHA:g} in "
+                     f"{int((g.q_fdr < mmf.ALPHA).sum())}/{len(g)} regions; difference median "
+                     f"{g.difference.median():+.3f}, range {g.difference.min():+.3f} to {g.difference.max():+.3f}")
+        lines += [f"  {r.region}: {r.difference:+.3f} (g = {r.hedges_g:+.2f}), q = {r.q_fdr:.3g}"
+                  for r in g.itertuples()]
+    return dict(tables=dict(pair_differences=pairs), lines=lines, draw=dict(pairs=pairs))
+
+
+def fdg_pairs(inp):
     """Similarity of the regional FDG profiles between pairs of subjects (former right half of Figure 6c):
     classes same subject / other session, within a dataset, between the human datasets, human vs macaque."""
     pet = inp.multimodal()["pet"]

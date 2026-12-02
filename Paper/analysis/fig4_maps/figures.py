@@ -87,7 +87,7 @@ def fig4a(ctx, ph, out, width_mm=183, height_mm=52):
         return _save(fig, out)
 
 
-def fig4b(ctx, pr, out):
+def fig4b(ctx, pr, out, wrap_cols=None):
     from Paper.analysis.fmri_fingerprints import figure4_panels as f4
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     c = ctx.c
@@ -97,7 +97,7 @@ def fig4b(ctx, pr, out):
     order = (ff._region_order(ff.consensus(vf1, c["species_of_label"]), common) if vf1
              else np.arange(len(common)))
     f4.fig4a_common_profile(pr["vecs"], pr["dist"], c["species_of_label"], common, order,
-                            c.get("region_mask"), out)
+                            c.get("region_mask"), out, wrap_cols=wrap_cols)
     return out + ".png"
 
 

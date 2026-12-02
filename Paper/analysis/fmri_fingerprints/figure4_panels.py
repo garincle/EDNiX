@@ -69,14 +69,27 @@ def _grid(n, width_mm, big_mm, gap_mm=3.0, aspect=1.12):
     return best[1:]
 
 
+def _wrap_cells(n, ncols, block=2):
+    """Cells (row, col) of the small radars when the large radar fills the top-left block x block cells: reading
+    order, n radars + 1 cell for the legend. Returns (cells, nrows)."""
+    nrows = block
+    while nrows * ncols - block * block < n + 1:
+        nrows += 1
+    cells = [(i, j) for i in range(nrows) for j in range(ncols) if not (i < block and j < block)]
+    return cells[:n + 1], nrows
+
+
 def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_mask, out,
-                         width_mm=183, big_mm=80):
+                         width_mm=183, big_mm=80, wrap_cols=None):
     """Panel a. vecs: {label: group fingerprint}; dist_df: ff.dataset_distances (column
     r_consensus = r with the leave-one-species-out consensus).
     Left: common profile (black) with the interquartile range across species (grey band),
     region names on the spokes. Right: one small radar per dataset, ranked by r; the
     number of columns is the one whose grid height matches the large radar; the legend
-    fills the empty cells of the last row (or goes under the grid)."""
+    fills the empty cells of the last row (or goes under the grid).
+    wrap_cols (Clément 2026-12-02, larger dataset radars): a grid of wrap_cols equal cells over the full width; the
+    large radar fills the top-left 2 x 2 cells and the dataset radars wrap around it (side 0.78 cell: 28.5 mm with 5
+    columns at 183 mm, was 20 mm), legend in the cell after the last dataset."""
     rows = dist_df.dropna(subset=["r_consensus"]).sort_values("r_consensus", ascending=False)
     if rows.empty:
         return None
@@ -95,17 +108,27 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     rlim = (min(allv.min(), 0) - 0.3, allv.max() + 0.3)
 
     n = len(pairs)
-    ncols, nrows, cell = _grid(n, width_mm, big_mm)
-    step_y = cell * 1.12
-    H_mm = max(big_mm, nrows * step_y)
+    if wrap_cols:
+        ncols = int(wrap_cols)
+        cell = width_mm / ncols
+        step_y = cell
+        cells, nrows = _wrap_cells(n, ncols)
+        H_mm = nrows * step_y
+        lab_mm = 14.0
+        r_mm = 2 * cell - 2 * lab_mm
+        x_big, y0 = lab_mm, H_mm - 2 * step_y + (2 * step_y - r_mm) / 2
+    else:
+        ncols, nrows, cell = _grid(n, width_mm, big_mm)
+        step_y = cell * 1.12
+        H_mm = max(big_mm, nrows * step_y)
+        lab_mm = 15.0
+        r_mm = big_mm - 2 * lab_mm
+        x_big, y0 = lab_mm, (H_mm - big_mm) / 2 + lab_mm
     W, H = width_mm * MM, H_mm * MM
     with ff._print_size():
         fig = plt.figure(figsize=(W, H))
-        # large radar, square, centred vertically, with room for the spoke names
-        lab_mm = 15.0
-        r_mm = big_mm - 2 * lab_mm
-        y0 = (H_mm - big_mm) / 2 + lab_mm
-        bax = fig.add_axes([lab_mm / width_mm, y0 / H_mm, r_mm / width_mm, r_mm / H_mm],
+        # large radar, square, with room for the spoke names
+        bax = fig.add_axes([x_big / width_mm, y0 / H_mm, r_mm / width_mm, r_mm / H_mm],
                            projection="polar")
         theta = ff._spider_axes(bax, labels, rlim, excluded, show_labels=True, regions=regions)
         t, a = ff._close(theta, lo[order])
@@ -125,11 +148,11 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
                     zorder=5)
         bax.tick_params(axis="y", labelsize=4)
         # small radars, best r first
-        x0 = big_mm + 3.0
-        top = (H_mm - nrows * step_y) / 2
+        x0 = 0.0 if wrap_cols else big_mm + 3.0
+        top = 0.0 if wrap_cols else (H_mm - nrows * step_y) / 2
         for k, (r, v, c) in enumerate(pairs):
-            i, j = divmod(k, ncols)
-            side = cell * 0.80
+            i, j = cells[k] if wrap_cols else divmod(k, ncols)
+            side = cell * (0.78 if wrap_cols else 0.80)
             ax = fig.add_axes([(x0 + j * cell + (cell - side) / 2) / width_mm,
                                1 - (top + (i + 1) * step_y - 0.8) / H_mm,
                                side / width_mm, side / H_mm], projection="polar")
@@ -154,7 +177,11 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
                           label="leave-one-species-out consensus"),
                    Line2D([], [], color="0.4", lw=0.8, label="dataset (species colour)")]
         free = nrows * ncols - n
-        if free >= 1:
+        if wrap_cols:
+            i, j = cells[n]
+            fig.legend(handles=handles, loc="center left", ncol=1, fontsize=5, frameon=False,
+                       bbox_to_anchor=((j * cell + 1.0) / width_mm, 1 - (i + 0.5) * step_y / H_mm))
+        elif free >= 1:
             # in the empty cells of the last row
             j0 = n - (nrows - 1) * ncols
             fig.legend(handles=handles, loc="center left", ncol=1, fontsize=5, frameon=False,
@@ -167,11 +194,14 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     return out
 
 
-def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, frame=False):
+def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, frame=False, top_labels=True):
     """Dataset x dataset r = 1 - D, names above the matrix and on the left.
     diverging: colour scale centred on 0 (RdBu_r, +/- max |r|) -- for residuals, whose
     sign is meaningful; otherwise viridis over [min, max] (raw profiles, all r > 0).
-    frame: black outline around every same-species block (2+ datasets)."""
+    frame: black outline around every same-species block (2+ datasets).
+    top_labels=False (Clément 2026-12-02): names on the left only (the matrix is symmetric, columns in the order of
+    the rows), a thin strip in the species colour above every column instead, so that the lower edge of the matrix
+    can sit level with the x axis of the panel beside it."""
     labels = fsp._labels_sorted(list(D.index), species_of_label)
     M = 1.0 - D.loc[labels, labels].to_numpy(float)
     np.fill_diagonal(M, np.nan)
@@ -207,13 +237,21 @@ def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, fram
                 ax.add_patch(Rectangle((i - 0.5, i - 0.5), j - i + 1, j - i + 1, fill=False,
                                        ec="black", lw=0.9, zorder=5))
             i = j + 1
-    ax.set_xticks(range(n))
     ax.set_yticks(range(n))
-    ax.xaxis.tick_top()
-    ax.set_xticklabels([fsp._lab(l) for l in labels], rotation=55, ha="left",
-                       rotation_mode="anchor", fontsize=4.8)
+    if top_labels:
+        ax.set_xticks(range(n))
+        ax.xaxis.tick_top()
+        ax.set_xticklabels([fsp._lab(l) for l in labels], rotation=55, ha="left",
+                           rotation_mode="anchor", fontsize=4.8)
+    else:
+        from matplotlib.patches import Rectangle
+        ax.set_xticks([])
+        for j_, s in enumerate(sp):
+            ax.add_patch(Rectangle((j_ - 0.5, -0.5 - 0.42), 1.0, 0.3, color=ps.species_color(s), lw=0,
+                                   clip_on=False))
     ax.set_yticklabels([fsp._lab(l) for l in labels], fontsize=4.8)
-    for t, s in zip(list(ax.get_xticklabels()) + list(ax.get_yticklabels()), sp + sp):
+    for t, s in zip(list(ax.get_xticklabels()) + list(ax.get_yticklabels()),
+                    (sp if top_labels else []) + sp):
         t.set_color(fsp._tcol(s))
     ax.tick_params(length=0, pad=1)
     for s_ in ax.spines.values():

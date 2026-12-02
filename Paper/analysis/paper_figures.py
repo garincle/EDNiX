@@ -14,7 +14,8 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
            harmonisation (fig4_maps/paper_panels.py; a: fmri_fingerprints/figure4_panels.py)
   figure5  seed maps, selected vs excluded runs (5a)
   figure6  multimodal profile, Human / Macaque (former Figure XX) library/multimodal_figure.py
-  supp15   FDG profile similarity between subjects        library/multimodal_figure.py
+  supp15   FDG difference, every pair of datasets          library/multimodal_figure.py
+  fdg_pairs (retired) FDG profile similarity between subjects  library/multimodal_figure.py
   supp1-3  pipeline schematics (anat, fMRI, FDG-PET + CT)  library/schematic_*.py
   supp4    acquisition parameters (<= 4, all datasets)    library/acquisition_table.py
   supp5/6  anatomical / functional QC                     library/qc_figures.py
@@ -97,29 +98,30 @@ def figure3(res, inp, paper_dir=None):
 
 
 FIG4_LETTER_DX = (3.0, 1.5)          # letters a-e moved right and up (mm), Clément 2026-11-30
+FIG4_A_COLS = 5                      # a: dataset radars wrap around the large one, 5 cells per row (Clément 2026-12-02,
+#                                      larger fingerprints; None = former layout, grid on the right of the large radar)
 
 
 def figure4(res, inp, paper_dir=None):
-    """a common profile + every dataset over its LOSO consensus (drawing unchanged, all-runs
-    3D maps); b phylogenetic signal; c residual similarity; d held-out split-half test of
-    the selection; e harmonisation (amplitude ratio)."""
+    """a common profile + every dataset over its LOSO consensus (all-runs 3D maps); b phylogenetic signal and
+    c residual similarity (one figure: bottom of c level with the x axis of b); d held-out split-half test of the
+    selection; e harmonisation (amplitude ratio)."""
     from Paper.analysis.fig4_maps import figures as ff4
     from Paper.analysis.fig4_maps import paper_panels as pp4
     f = res["draw"]
     ctx, ph, pr = f["ctx"], f["ph"], f["pr"]
-    pa, pb, pc, pd_, pe = (_panel("figure4", n, paper_dir) for n in
-                           ("a_common_profile_and_datasets", "b_phylogenetic_signal",
-                            "c_residual_similarity", "d_heldout_split_half",
-                            "e_amplitude_harmonisation"))
-    _try("4a", ff4.fig4b, ctx, pr, pa)
-    _try("4b", pp4.panel_b, ph, pb)
-    _try("4c", pp4.panel_c, ctx, pr, pc)
+    pa, pbc, pd_, pe = (_panel("figure4", n, paper_dir) for n in
+                        ("a_common_profile_and_datasets", "bc_phylogenetic_signal_and_similarity",
+                         "d_heldout_split_half", "e_amplitude_harmonisation"))
+    _try("4a", ff4.fig4b, ctx, pr, pa, wrap_cols=FIG4_A_COLS)
+    _try("4bc", pp4.panel_bc, ph, ctx, pr, pbc)
     _try("4d", pp4.panel_d, f["ho"], pd_)
     _try("4e", pp4.panel_e, f["am"], pe)
     base = pst.out_base("figure4", paper_dir)
-    ps.compose_images([_png(pa), _png(pb), _png(pc), _png(pd_), _png(pe)], base,
-                      layout=[[0], [1, 2], [3, 4]], letters="abcde",
-                      letter_offsets_mm=[FIG4_LETTER_DX] * 5)
+    # b and c carry their letters (drawn in panel_bc); the blank keeps d and e at their letters
+    ps.compose_images([_png(pa), _png(pbc), _png(pd_), _png(pe)], base,
+                      layout=[[0], [1], [2, 3]], letters="a de",
+                      letter_offsets_mm=[FIG4_LETTER_DX] * 4)
     return base
 
 
@@ -257,7 +259,12 @@ def supp14(res, inp, paper_dir=None):
 
 def supp15(res, inp, paper_dir=None):
     from Paper.analysis.library import multimodal_figure as mmf
-    return mmf.draw_supp_pairs(res["draw"]["pet"], pst.out_base("supp15", paper_dir))
+    return mmf.draw_supp_pair_differences(res["draw"]["pairs"], pst.out_base("supp15", paper_dir))
+
+
+def fdg_pairs(res, inp, paper_dir=None):
+    from Paper.analysis.library import multimodal_figure as mmf
+    return mmf.draw_supp_pairs(res["draw"]["pet"], pst.out_base("fdg_pairs", paper_dir))
 
 
 def supp16(res, inp, paper_dir=None):

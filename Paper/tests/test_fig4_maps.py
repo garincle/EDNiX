@@ -113,7 +113,7 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
         assert figs.get(sec), sec
         for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
             assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)
-    for p in ("a_common_profile_and_datasets", "b_phylogenetic_signal", "c_residual_similarity",
+    for p in ("a_common_profile_and_datasets", "bc_phylogenetic_signal_and_similarity",
               "d_heldout_split_half", "e_amplitude_harmonisation"):
         assert os.path.isfile(os.path.join(out, "Figure_4", "panels", p + ".png")), p
     f = inp.fig4()

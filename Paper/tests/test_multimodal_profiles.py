@@ -229,7 +229,8 @@ def test_figure6_paper_stats_and_figure(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(F, 'FC_SOURCE', 'matrix')           # synthetic trees have no fMRI selection
     monkeypatch.setattr(F, 'surface_pngs', lambda diffs=None: ({}, (0.5, 1.5), {}, (-0.3, 0.3)))
     _pet_stats(F, cfg, tmp_path, None, monkeypatch)
-    res = pst.run(('figure6', 'supp15'), pst.Inputs(), paper_dir=str(tmp_path))
+    monkeypatch.setattr(F, 'pair_pngs', lambda pairs, drng: {})
+    res = pst.run(('figure6', 'supp15', 'fdg_pairs'), pst.Inputs(), paper_dir=str(tmp_path))
     st = res['figure6']['draw']['stats']
     pet = F.pet_dataset_stats()
     pd.testing.assert_frame_equal(st['pet']['stats'], pet['stats'])
@@ -240,8 +241,18 @@ def test_figure6_paper_stats_and_figure(cfg, tmp_path, monkeypatch):
     pfg.run(res, None, paper_dir=str(tmp_path))
     assert (tmp_path / 'Figure_6' / 'Figure_6.png').is_file()
     assert 'Figure 6 |' in open(str(base) + '_legend.txt').read()
+    # Supp. 15 (2026-12-02): difference of every pair of FDG datasets; pair similarity retired as fdg_pairs
     assert (tmp_path / 'Supp_Fig_15' / 'Supp_Fig_15.png').is_file()
-    assert 'Supplementary Figure 15 |' in open(tmp_path / 'Supp_Fig_15' / 'Supp_Fig_15_legend.txt').read()
+    leg15 = open(tmp_path / 'Supp_Fig_15' / 'Supp_Fig_15_legend.txt').read()
+    assert 'Supplementary Figure 15 | Regional difference of FDG uptake for every pair' in leg15
+    pairs = res['supp15']['draw']['pairs']
+    w = pet['w']
+    for pair, g in pairs.groupby('pair'):
+        a, b = g['a'].iloc[0], g['b'].iloc[0]
+        expect = (w.loc[a].mean() - w.loc[b].mean()).reindex(g['region']).values
+        assert np.allclose(g['difference'].values, expect)
+    ret = 'Supp_Fig_FDG_pair_similarity_retired'
+    assert (tmp_path / ret / f'{ret}.png').is_file()
 
 
 def test_brain_regions_keep_subcortical_and_drop_ventricles():
@@ -378,10 +389,19 @@ def test_figure6_with_two_macaque_datasets(cfg, tmp_path):
     assert (g.dataset_a, g.dataset_b, g.n_a, g.n_b) == ('Macaque_Tremblay', 'Macaque_Second', 4, 3)
     assert set(pet['stats']['dataset']) == {'Human_Merida', 'Human_Castrillon'}
     means = pet['w'].groupby(level=0).mean()
-    expect = (means.loc[['Macaque_Tremblay', 'Macaque_Second']].mean()
-              - means.loc[['Human_Merida', 'Human_Castrillon']].mean())
+    expect = (means.loc[['Human_Merida', 'Human_Castrillon']].mean()       # human - macaque since 2026-12-02
+              - means.loc[['Macaque_Tremblay', 'Macaque_Second']].mean())
     pd.testing.assert_series_equal(pet['species_diff'], expect, check_names=False)
-    assert pet['species_diff']['Occipital_lobe'] > 0.2
+    assert pet['species_diff']['Occipital_lobe'] < -0.2
+    # every pair: 2 humans x 2 macaques, then Castrillon - Merida and Second - Tremblay
+    assert [(a, b) for a, b, _ in F.pair_list()] == [
+        ('Human_Merida', 'Macaque_Tremblay'), ('Human_Merida', 'Macaque_Second'),
+        ('Human_Castrillon', 'Macaque_Tremblay'), ('Human_Castrillon', 'Macaque_Second'),
+        ('Human_Castrillon', 'Human_Merida'), ('Macaque_Second', 'Macaque_Tremblay')]
+    pairs = F.pair_differences(pet)
+    assert pairs['pair'].nunique() == 6 and pairs['q_fdr'].between(0, 1).all()
+    fig2 = F.build_supp_pair_differences(pairs, {}, (-0.2, 0.2))
+    assert sorted(t_.get_text() for t_ in fig2.texts if len(t_.get_text()) == 1) == list('abcdef')
     assert (pet['pairs'].pair_class == 'human vs macaque').sum() == (6 + 5) * (4 + 3)
     prof_c, regions_c = MP.multimodal_profiles(t, regions, F.SPECIES)
     summ = MP.summary_stats(prof_c, regions_c, F.SPECIES, n=200)
@@ -390,4 +410,5 @@ def test_figure6_with_two_macaque_datasets(cfg, tmp_path):
     assert letters == list('abcdefg')
     fig.savefig(tmp_path / 'fig.png')
     leg = F.legend_text(pet, prof_c, regions_c, (0.5, 1.5), MP.cross_modal_correlations(prof_c), summ, (-0.2, 0.2))
-    assert 'd, Reproducibility across macaque datasets' in leg and 'f, Regional difference macaque - human' in leg
+    assert 'd, Reproducibility across macaque datasets' in leg and 'f, Regional difference human - macaque' in leg
+    assert F.ds_name('Macaque_Second') == 'Macaque, Second'
