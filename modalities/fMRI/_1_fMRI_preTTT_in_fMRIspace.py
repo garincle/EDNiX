@@ -18,6 +18,7 @@ from Tools import run_cmd, diaryfile, check_nii
 from modalities.fMRI.extract_filename import extract_filename
 from modalities.fMRI import _2b_fix_orient
 from modalities.fMRI import motion
+from modalities.fMRI import fd_censor
 
 
 # =============================================================================
@@ -108,80 +109,60 @@ def _extract_motion_params(matrices_dir, output_1D, output_matrix=None):
     return motion_params
 
 
-def _compute_adaptive_fd(motion_params, brain_volume_mm3,
-                         fd_ref_mm=0.5,
-                         fd_floor_mm=0.10,
-                         fd_cap_mm=0.50,
-                         rotation_exponent=0.5):
+def _compute_adaptive_fd(motion_params, species, voxel_min_mm,
+                         fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose',
+                         mask_volume_mm3=None, epi_volume_mm3=None):
     """
-    Compute framewise displacement with brain-size-adapted rotation scaling
-    and a physiologically bounded censoring threshold.
+    Framewise displacement (Power et al. 2012) and censoring threshold scaled to the brain of the species.
 
-    FD formula (Power et al. 2012):
-        FD_t = sqrt( sum_i (trans_i_t)^2 + sum_j (rot_j_t * r_mm)^2 )
-    where rot_j_t is in radians and r_mm is the brain radius (sphere
-    approximation from brain volume). Translations are already in mm.
-
-    Threshold selection (multi-species):
-        A purely linear scaling (threshold ∝ r_mm) is too strict for small
-        brains: a rat (r ≈ 7 mm) would receive a threshold of ~0.05 mm,
-        below the physiological noise floor (~0.1 mm). We therefore use
-        a power-law scaling with a physiologically motivated floor and cap:
-
-            threshold = clip( fd_ref_mm * (r_mm / r_ref_mm)^rotation_exponent,
-                              fd_floor_mm,
-                              fd_cap_mm )
-
-    with r_ref_mm = radius of a 1200 cm³ human brain (≈ 65.9 mm).
+    See modalities/fMRI/fd_censor.py for the rule and its references. In short:
+    r = 50 mm * (V / V_human) ** (1/3), V_human = 1509 g (50 mm = Power / fMRIPrep radius for a human),
+    FD = sum of the absolute deltas of the 3 translations (mm) and of the 3 rotations converted to mm at r,
+    threshold = human threshold of fd_level * r / 50 mm (loose: 0.5 mm in a human, as fMRIPrep), not below 0.1 voxel,
+    unless the user gives fd_threshold (mm).
 
     Parameters
     ----------
     motion_params : np.ndarray, shape (N_vols, 6)
-        Columns: dx dy dz rx_deg ry_deg rz_deg
-    brain_volume_mm3 : float
-        Brain volume in mm³ (from adaptive N4 block).
-    fd_ref_mm : float
-        Reference FD threshold for a human brain (default 0.5, fMRIPrep).
-    fd_floor_mm : float
-        Absolute minimum threshold (default 0.10 mm, physiological floor).
-    fd_cap_mm : float
-        Absolute maximum threshold (default 0.50 mm, human default).
-    rotation_exponent : float
-        Power-law exponent for species scaling (default 0.5, softer than
-        linear; set to 1.0 to recover the old linear behaviour).
+        Columns: dx dy dz (mm) rx_deg ry_deg rz_deg.
+    species : str
+        Species of the launcher, looked up in fd_censor.SPECIES_BRAIN_VOLUME_CM3.
+    voxel_min_mm : float
+        Smallest voxel dimension of the functional image (floor of the threshold = 0.1 voxel).
+    fd_threshold : 'auto' or float
+        'auto': rule above. A number: threshold in mm, used as is.
+    fd_brain_volume_cm3 : 'auto' or float
+        'auto': table of the species. A number: brain volume (cm3) used for this dataset.
+    fd_level : str
+        'strict', 'medium' or 'loose' (default): human threshold 0.2, 0.3 or 0.5 mm, scaled to the species.
+    mask_volume_mm3, epi_volume_mm3 : float or None
+        Brain volume from the motion mask, and from the mean EPI: used only if the species is not in the
+        table and fd_brain_volume_cm3 is 'auto' (in that order).
 
     Returns
     -------
     fd : np.ndarray, shape (N_vols - 1,)
         Framewise displacement in mm.
-    r_mm : float
-        Brain radius (mm) used for rotation scaling.
-    fd_threshold : float
-        Adaptive censoring threshold in mm, physiologically bounded.
+    info : dict
+        fd_threshold_mm, fd_radius_mm, brain_volume_cm3 and their sources, written next to the censor file
+        and read by the QC of step 12.
     """
-    # ---- Brain radius (sphere approximation) -------------------------------
-    r_mm = (3.0 * brain_volume_mm3 / (4.0 * np.pi)) ** (1.0 / 3.0)
-    print(f"[INFO] Brain radius for FD scaling: {r_mm:.1f} mm "
-          f"(volume={brain_volume_mm3:.0f} mm³)")
+    volume_mm3, volume_source = fd_censor.resolve_brain_volume(
+        species, fd_brain_volume_cm3, mask_volume_mm3=mask_volume_mm3, epi_volume_mm3=epi_volume_mm3)
+    r_mm = fd_censor.fd_radius_mm(volume_mm3)
+    threshold, threshold_source = fd_censor.fd_threshold_mm(r_mm, voxel_min_mm, fd_threshold, fd_level)
+    fd = fd_censor.framewise_displacement(motion_params, r_mm)
 
-    # ---- Framewise displacement (Power et al. 2012) ------------------------
-    d = np.diff(motion_params, axis=0)           # shape (N-1, 6)
-    trans_mm = d[:, :3]                          # already in mm
-    rot_mm   = np.deg2rad(d[:, 3:]) * r_mm       # degrees → mm at surface
-
-    fd = np.sqrt(np.sum(trans_mm ** 2 + rot_mm ** 2, axis=1))
-
-    # ---- Adaptive threshold with physiological bounds ----------------------
-    r_ref_mm = (3.0 * 1.2e6 / (4.0 * np.pi)) ** (1.0 / 3.0)   # ≈ 65.9 mm
-
-    fd_threshold = fd_ref_mm * (r_mm / r_ref_mm) ** rotation_exponent
-    fd_threshold = float(np.clip(fd_threshold, fd_floor_mm, fd_cap_mm))
-
-    print(f"[INFO] FD threshold: {fd_threshold:.4f} mm "
-          f"(ref={fd_ref_mm} mm, exponent={rotation_exponent}, "
-          f"floor={fd_floor_mm}, cap={fd_cap_mm})")
-
-    return fd, r_mm, fd_threshold
+    info = dict(fd_definition='Power 2012 (sum of absolute deltas, rotations in mm at fd_radius_mm)',
+                species=str(species),
+                brain_volume_cm3=volume_mm3 / 1000.0, brain_volume_source=volume_source,
+                fd_radius_mm=r_mm,
+                fd_threshold_mm=threshold, fd_threshold_source=threshold_source,
+                fd_level=str(fd_level), voxel_min_mm=float(voxel_min_mm),
+                mean_fd_mm=float(np.mean(fd)) if fd.size else float('nan'))
+    print(f"[INFO] FD: brain {info['brain_volume_cm3']:.1f} cm3 ({volume_source}), radius {r_mm:.1f} mm, "
+          f"threshold {threshold:.4f} mm ({threshold_source})")
+    return fd, info
 
 
 def _write_censor_files(fd, threshold, n_vols, censore1D, censoretxt,
@@ -389,7 +370,8 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
                     Slice_timing_info, dir_prepro_raw_matrices, n_for_ANTS,
                     overwrite, sing_afni, diary_file, animalPosition,
                     humanPosition, orientation, doWARPonfunc, diary_WARNING,
-                    motion_mask_path=None, motion_mask_erode=3, motion_method='ants', sing_fsl=''):
+                    motion_mask_path=None, motion_mask_erode=3, motion_method='ants', sing_fsl='',
+                    species='', fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose'):
 
     run_cmd.msg('##  Working on step 1 (function: _1_fMRI_preTTT_in_fMRIspace).  ##',
                 diary_file, 'HEADER')
@@ -424,6 +406,8 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
         demean       = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-demean.1D')
         deriv        = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-deriv.1D')
         motion_enorm = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-motion_enorm.1D')
+        fd_power_1D   = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-fd.1D')
+        fd_power_json = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-fd.json')
 
         fMRI_runMean_align  = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-runMean_align.nii.gz')
         fMRI_runMean_n4Bias = opj(dir_prepro_raw_process, root_RS + '_space-func_desc-runMean_n4Bias.nii.gz')
@@ -646,32 +630,40 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
 
         # ---- 10. FD censoring, displacement AND threshold scaled to brain size ----
         #
-        # Rotations are converted to mm at the surface of a sphere of the same
-        # volume as the brain (radius r). The threshold is scaled by the same
-        # radius so that the criterion is the same *relative* displacement in
-        # every species: FD_thr = FD_REF_MM * r / R_REF_MM, with FD_REF_MM = 0.5 mm
-        # (fMRIPrep default) for a 1200 cm3 human brain (R_REF_MM ~ 65.9 mm).
-        _ants_tmp        = ants.image_read(fMRI_runMean)
-        _arr             = _ants_tmp.numpy()
-        _thr_quick       = np.mean(_arr[_arr > 0]) * 0.15
-        _brain_vol_quick = float(np.sum(_arr > _thr_quick)) * float(np.prod(_ants_tmp.spacing))
-        if brain_volume_mm3 is not None:       # a brain mask is a better volume than a threshold on the mean image
-            _brain_vol_quick = brain_volume_mm3
+        # FD of Power et al. 2012 with the rotations in mm at r = 50 mm * (V / V_human) ** (1/3), and
+        # threshold = human threshold of fd_level * r / 50 mm: the same relative displacement in every species
+        # (loose: 0.5 mm in a human as fMRIPrep) (see fd_censor.py). V comes, in this order, from fd_brain_volume_cm3, the
+        # table of the species, the motion mask, the mean EPI (last resort: it includes skull and muscles).
+        _ants_tmp = ants.image_read(fMRI_runMean)
+        _voxel_min_mm = float(min(_ants_tmp.spacing[:3]))
+        _epi_volume_mm3 = None
+        if brain_volume_mm3 is None:        # only needed when neither the user nor the species table gives V
+            _arr = _ants_tmp.numpy()
+            _thr_quick = np.mean(_arr[_arr > 0]) * 0.15
+            _epi_volume_mm3 = float(np.sum(_arr > _thr_quick)) * float(np.prod(_ants_tmp.spacing[:3]))
 
-        fd, r_mm, _fd_threshold = _compute_adaptive_fd(
-            motion_params, _brain_vol_quick,
-            fd_ref_mm=0.5,  # référence humaine
-            fd_floor_mm=0.10,  # plancher physiologique
-            fd_cap_mm=0.50,  # plafond humain
-            rotation_exponent=0.5)  # loi de puissance douce
+        fd, fd_info = _compute_adaptive_fd(
+            motion_params, species, _voxel_min_mm,
+            fd_threshold=fd_threshold, fd_brain_volume_cm3=fd_brain_volume_cm3, fd_level=fd_level,
+            mask_volume_mm3=brain_volume_mm3, epi_volume_mm3=_epi_volume_mm3)
+        _fd_threshold = fd_info['fd_threshold_mm']
+        if fd_info['brain_volume_source'] == 'mean EPI':
+            run_cmd.msg(f"WARNING: species {species!r} is not in the FD table of EDNiX and no fd_brain_volume_cm3 "
+                        f"nor motion_mask was given: the brain volume for FD comes from the mean EPI "
+                        f"({fd_info['brain_volume_cm3']:.1f} cm3), which includes the skull and the muscles. "
+                        f"Give fd_brain_volume_cm3 in the launcher.", diary_file, 'WARNING')
 
         n_vols = motion_params.shape[0]
         censor, n_censored = _write_censor_files(
             fd, _fd_threshold, n_vols, censore1D, censoretxt, censor_prev=True)
+        fd_info['n_censored'] = int(n_censored)
+        fd_info['n_volumes'] = int(n_vols)
+        fd_censor.write_fd_files(fd, fd_info, fd_power_1D, fd_power_json)
 
         run_cmd.msg(
-            f'INFO: FD censoring — brain radius {r_mm:.1f} mm, threshold {_fd_threshold:.4f} mm, '
-            f'{n_censored}/{n_vols} volumes censored',
+            f"INFO: FD censoring — brain radius {fd_info['fd_radius_mm']:.1f} mm, threshold {_fd_threshold:.4f} mm, "
+            f"{n_censored}/{n_vols} volumes censored (brain {fd_info['brain_volume_cm3']:.1f} cm3 from "
+            f"{fd_info['brain_volume_source']}, threshold from {fd_info['fd_threshold_source']})",
             diary_file, 'OKGREEN')
 
         # ---- 11. Motion regressors (demean, derivative, enorm) --------------

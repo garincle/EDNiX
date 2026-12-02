@@ -29,6 +29,7 @@ opa = os.path.abspath
 
 from Tools import run_cmd
 from modalities.fMRI.extract_filename import extract_filename
+from modalities.fMRI import fd_censor
 
 def create_surrogate_from_label_atlas(anat_img,diary_file):
     """Create a surrogate T1/T2-like image from a label atlas using inversion trick with safer handling."""
@@ -174,7 +175,7 @@ def compute_coverage_stats(anat_img, fmri_img):
 
 def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
                      calc_dvars_array, motion_params, image_metrics, qc_values,
-                     anat_img_path, fmri_img_path):
+                     anat_img_path, fmri_img_path, fd_power_array=None, fd_threshold=None):
     """
     Create a comprehensive QC figure with multiple subplots including:
     - SNR plots
@@ -231,17 +232,25 @@ def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
         ax2.legend()
         ax2.grid(True, linestyle=':', alpha=0.5)
 
-        # Subplot C: Framewise Displacement
+        # Subplot C: Framewise Displacement. The FD used for the censoring (Power, written by step 1) and
+        # the threshold really applied; Jenkinson FD in grey for reference only.
         ax3 = fig.add_subplot(gs[0, 2])
+        if fd_power_array is not None and len(fd_power_array) > 0:
+            ax3.plot(np.arange(len(fd_power_array)), fd_power_array, label='FD Power (censoring)', color='b')
         if len(fd_jenkinson_array) > 0:
-            timepoints = np.arange(len(fd_jenkinson_array))
-            ax3.plot(timepoints, fd_jenkinson_array, label='FD Jenkinson', color='b')
-            ax3.axhline(y=0.5, color='r', linestyle='--', label='Threshold (0.5mm)')
-            ax3.set_xlabel('Time (volumes)')
-            ax3.set_ylabel('Framewise Displacement (mm)')
-            ax3.set_title('C: Framewise Displacement')
-            ax3.legend()
-            ax3.grid(True, linestyle=':', alpha=0.5)
+            ax3.plot(np.arange(len(fd_jenkinson_array)), fd_jenkinson_array, label='FD Jenkinson',
+                     color='0.6', linewidth=0.8)
+        if fd_threshold is not None and np.isfinite(fd_threshold):
+            ax3.axhline(y=fd_threshold, color='r', linestyle='--',
+                        label=f'Censoring threshold ({fd_threshold:.3f} mm)')
+        elif fd_power_array is None:
+            ax3.text(0.02, 0.95, 'threshold unknown: run step 1 again', transform=ax3.transAxes,
+                     va='top', color='r')
+        ax3.set_xlabel('Time (volumes)')
+        ax3.set_ylabel('Framewise Displacement (mm)')
+        ax3.set_title('C: Framewise Displacement')
+        ax3.legend()
+        ax3.grid(True, linestyle=':', alpha=0.5)
 
         # Subplot D: DVARS
         ax4 = fig.add_subplot(gs[1, 0])
@@ -346,7 +355,8 @@ def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
              f"TSNRcvarinv: {safe_format(qc_values.get('TSNRcvarinv'))}"],
 
             ["Motion Metrics",
-             f"Mean FD: {safe_format(qc_values.get('mean_fd'), '.3f', unit=' mm')}",
+             f"Mean FD (Power): {safe_format(qc_values.get('mean_fd'), '.3f', unit=' mm')} "
+             f"(threshold {safe_format(qc_values.get('fd_threshold_mm'), '.3f', unit=' mm')})",
              f"Mean DVARS: {safe_format(qc_values.get('mean_dvars'), '.1f')}",
              f"Motion Velocity: {safe_format(qc_values.get('avg_velocity'))}",
              f"Censor Fraction: {safe_format(qc_values.get('censor_fraction'))}",
@@ -837,18 +847,39 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
             _vol_mm3 = float(np.count_nonzero(np.asarray(_mask_ref.dataobj)) *
                              np.prod(_mask_ref.header.get_zooms()[:3]))
             rmax_brain = (3.0 * _vol_mm3 / (4.0 * np.pi)) ** (1.0 / 3.0)
-            qc_values['fd_rmax_mm'] = rmax_brain
+            qc_values['fd_jenkinson_rmax_mm'] = rmax_brain
             fd_jenkinson_array = fd_jenkinson(
                 opj(dir_prepro_raw_matrices, root_RS + '_space-func_desc-matrix_motion_params.1D'), rmax=rmax_brain,
                 out_file=opj(dir_prepro_raw_matrices, root_RS + '_space-func_desc-matrix_motion_params_aff12_fdfile.1D'),
                 out_array=True)
 
-            qc_values['mean_fd'] = np.nanmean(fd_jenkinson_array) if len(fd_jenkinson_array) > 0 else np.nan
+            qc_values['mean_fd_jenkinson'] = np.nanmean(fd_jenkinson_array) if len(fd_jenkinson_array) > 0 else np.nan
         except Exception as e:
             nl = f"ERROR computing FD: {str(e)}"
             run_cmd.msg(nl, diary_file, 'WARNING')
             fd_jenkinson_array = []
-            qc_values['mean_fd'] = np.nan
+            qc_values['mean_fd_jenkinson'] = np.nan
+
+        # FD used for the censoring and threshold really applied, written by step 1 (fd_censor.py).
+        # mean_fd is this FD (Power), the one of the censoring; runs of step 1 older than this version
+        # have no such file: mean_fd = NaN until step 1 is run again.
+        fd_power_array, fd_info = fd_censor.read_fd_files(
+            opj(dir_prepro_raw_process, root_RS + '_space-func_desc-fd.1D'),
+            opj(dir_prepro_raw_process, root_RS + '_space-func_desc-fd.json'))
+        if fd_info is None:
+            run_cmd.msg(f'WARNING: {root_RS}: no FD file of step 1 (run older than the species FD threshold): '
+                        f'mean_fd and the threshold are unknown, run step 1 again.', diary_file, 'WARNING')
+            fd_threshold = None
+            for k in ('mean_fd', 'fd_threshold_mm', 'fd_radius_mm', 'fd_brain_volume_cm3'):
+                qc_values[k] = np.nan
+        else:
+            fd_threshold = fd_info.get('fd_threshold_mm')
+            qc_values['mean_fd'] = float(np.mean(fd_power_array[1:])) if fd_power_array.size > 1 else np.nan
+            qc_values['fd_threshold_mm'] = fd_threshold
+            qc_values['fd_radius_mm'] = fd_info.get('fd_radius_mm')
+            qc_values['fd_brain_volume_cm3'] = fd_info.get('brain_volume_cm3')
+            qc_values['fd_brain_volume_source'] = fd_info.get('brain_volume_source')
+            qc_values['fd_threshold_source'] = fd_info.get('fd_threshold_source')
 
         # DVARS calculation
         try:
@@ -1117,7 +1148,8 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
             create_qc_figure(output_results, root_RS, plot_snr_results,
                              fd_jenkinson_array, calc_dvars_array, motion_params,
                              image_metrics, qc_values,
-                             anat_img_path, fmri_img_path)
+                             anat_img_path, fmri_img_path,
+                             fd_power_array=fd_power_array, fd_threshold=fd_threshold)
         except Exception as e:
             nl = f"ERROR creating QC figure: {str(e)}"
             run_cmd.msg(nl, diary_file, 'FAIL')

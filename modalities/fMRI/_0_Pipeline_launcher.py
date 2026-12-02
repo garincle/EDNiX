@@ -258,6 +258,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     use_erode_WM_func_masks = True, use_erode_V_func_masks=True, normalize='Skip',
                     acompcor_mode='fixed', acompcor_n_fixed=5, acompcor_variance=0.50, acompcor_max=15,
                     motion_mask='None', motion_mask_erode=3, motion_method='ants',
+                    fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose',
                     selected_atlases_matrix='all', wanted_level_matrix='all', matrix_fit=['covariance', 'correlation', 'partial correlation'],
                     selected_atlases_SBA='default', panda_files_SBA='default',
                     SBAspace=['func', 'anat', 'atlas'], erod_seed=True, smoothSBA=False,
@@ -411,6 +412,19 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
     motion_mask_erode : int, optional
         Voxels removed from the border of the motion mask (default 3): it must stay inside the brain
         whatever the head does, so use at least the largest head displacement in voxels.
+    fd_threshold : 'auto' or float, optional
+        Framewise displacement (FD) above which a volume (and the previous one) is censored, in mm.
+        'auto' (default): human threshold of fd_level, scaled by the linear size of the brain of the
+        species, threshold = human threshold * (V / V_human) ** (1/3). A number: this threshold in mm, for
+        every subject of the launcher (fd_level is then ignored). See modalities/fMRI/fd_censor.py.
+    fd_brain_volume_cm3 : 'auto' or float, optional
+        Brain volume used for FD (rotations converted to mm) and for the 'auto' threshold. 'auto'
+        (default): table of the species in fd_censor.SPECIES_BRAIN_MASS (Human, Chimpanzee, Baboon, Bat,
+        Macaque, Marmoset, Mouselemur, Dog, Cat, Pig, Rat, Mouse); for another species, or a dog breed / a
+        macaque species far from the table, give the volume in cm3.
+    fd_level : str, optional
+        Level of the 'auto' threshold: 'strict' (human 0.2 mm, Power 2014), 'medium' (0.3 mm) or 'loose'
+        (default, 0.5 mm, Power 2012 / fMRIPrep). Macaque: 0.077 / 0.116 / 0.193 mm.
     extract_WM, extract_Vc, extract_GS : bool, optional
         Nuisance signals of the white matter (Wmask), the ventricles (Vmask) and the brain (global
         signal). They select the regressors of the 'AFNI' method only. 'Grandjean' always uses the mean
@@ -1007,7 +1021,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                         _1_fMRI_preTTT_in_fMRIspace.preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR_val, Slice_timing_info, dir_prepro_raw_matrices, n_for_ANTS,
                                                                     overwrite, sing_afni, diary_file, animalPosition, humanPosition, orientation, doWARPonfunc, diary_WARNING,
                                                                     motion_mask_path=motion_mask_path, motion_mask_erode=motion_mask_erode,
-                                                                    motion_method=motion_method, sing_fsl=sing_fsl)
+                                                                    motion_method=motion_method, sing_fsl=sing_fsl,
+                                                                    species=species, fd_threshold=fd_threshold,
+                                                                    fd_brain_volume_cm3=fd_brain_volume_cm3,
+                                                                    fd_level=fd_level)
 
                     if 2 in Skip_step:
                         nl = 'skip step ' + str(2)

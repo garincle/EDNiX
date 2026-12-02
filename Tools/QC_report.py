@@ -46,7 +46,7 @@ CSF_CODES = [4, 5, 43, 44, 14, 15, 24, 72, 30, 62, 31, 63]          # preFS.CSF_
 Z_THRESH = 3.5
 # metrics shown in the all-subjects table (all the others are in the recaps and the Excel file)
 KEY_METRICS = {
-    'func': ['mean_fd', 'censor_fraction', 'TSNR', 'mean_dvars', 'gcor', 'avg_snr_gray', 'cc', 'nmi_brain'],
+    'func': ['mean_fd', 'fd_threshold_mm', 'censor_fraction', 'TSNR', 'mean_dvars', 'gcor', 'avg_snr_gray', 'cc', 'nmi_brain'],
     'surface': ['thick_median_mm', 'white_within_1vox', 'pial_within_1vox', 'n_vertices_white'],
 }
 ERROR_RE = re.compile(r'\bERROR\b|Traceback \(most recent call last\)|exited with code [1-9]|^\s*(?:\*\* )?error:|'
@@ -855,7 +855,7 @@ def dataset_report(bids_dir, infos, summary_rows):
     if len(acq) and 'TR_used_s' in acq:
         plots.append(_hist_png(acq['TR_used_s'].tolist(), 'TR', 's', opj(figs, 'TR.png')))
     if len(func_df):
-        for c, xl in (('mean_fd', 'mm'), ('censor_fraction', 'fraction'), ('TSNR', '')):
+        for c, xl in (('mean_fd', 'mm'), ('fd_threshold_mm', 'mm'), ('censor_fraction', 'fraction'), ('TSNR', '')):
             if c in func_df:
                 plots.append(_hist_png(pd.to_numeric(func_df[c], errors='coerce').tolist(), c, xl,
                                        opj(figs, c + '.png')))
