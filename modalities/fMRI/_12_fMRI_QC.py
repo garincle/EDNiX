@@ -175,7 +175,7 @@ def compute_coverage_stats(anat_img, fmri_img):
 
 def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
                      calc_dvars_array, motion_params, image_metrics, qc_values,
-                     anat_img_path, fmri_img_path, fd_power_array=None, fd_threshold=None):
+                     anat_img_path, fmri_img_path, fd_power_array=None, fd_info=None):
     """
     Create a comprehensive QC figure with multiple subplots including:
     - SNR plots
@@ -232,24 +232,43 @@ def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
         ax2.legend()
         ax2.grid(True, linestyle=':', alpha=0.5)
 
-        # Subplot C: Framewise Displacement. The FD used for the censoring (Power, written by step 1) and
-        # the threshold really applied; Jenkinson FD in grey for reference only.
+        # Subplot C: Framewise Displacement, at the scale of the species. FD used for the censoring (Power,
+        # written by step 1), threshold really applied, y axis scaled to the threshold (not to an absolute
+        # human scale: 0.03 mm in a mouse must be readable), right axis in % of the brain radius r so that
+        # runs of different species compare. Jenkinson FD (grey) for reference only.
         ax3 = fig.add_subplot(gs[0, 2])
+        info = fd_info or {}
+        fd_threshold = info.get('fd_threshold_mm')
+        r_mm = info.get('fd_radius_mm')
+        curves = []
         if fd_power_array is not None and len(fd_power_array) > 0:
-            ax3.plot(np.arange(len(fd_power_array)), fd_power_array, label='FD Power (censoring)', color='b')
+            ax3.plot(np.arange(len(fd_power_array)), fd_power_array, label='FD Power (censoring)', color='b',
+                     linewidth=0.9)
+            curves.append(np.asarray(fd_power_array, dtype=float))
         if len(fd_jenkinson_array) > 0:
             ax3.plot(np.arange(len(fd_jenkinson_array)), fd_jenkinson_array, label='FD Jenkinson',
-                     color='0.6', linewidth=0.8)
+                     color='0.6', linewidth=0.7)
+            curves.append(np.asarray(fd_jenkinson_array, dtype=float))
         if fd_threshold is not None and np.isfinite(fd_threshold):
+            n_cens, n_vol = info.get('n_censored'), info.get('n_volumes')
+            cens_txt = f', {n_cens}/{n_vol} censored' if n_cens is not None and n_vol else ''
             ax3.axhline(y=fd_threshold, color='r', linestyle='--',
-                        label=f'Censoring threshold ({fd_threshold:.3f} mm)')
+                        label=f'Threshold {fd_threshold:.3f} mm ({info.get("fd_level", "")}{cens_txt})')
+            ymax = 3.0 * fd_threshold
+            if curves:
+                ymax = max(ymax, 1.1 * float(np.nanpercentile(np.concatenate(curves), 99.5)))
+            ax3.set_ylim(0, ymax)
         elif fd_power_array is None:
             ax3.text(0.02, 0.95, 'threshold unknown: run step 1 again', transform=ax3.transAxes,
                      va='top', color='r')
+        if r_mm:
+            sec = ax3.secondary_yaxis('right', functions=(lambda y, r=r_mm: 100.0 * y / r,
+                                                          lambda p, r=r_mm: p * r / 100.0))
+            sec.set_ylabel(f'% of brain radius (r = {r_mm:.1f} mm)')
         ax3.set_xlabel('Time (volumes)')
         ax3.set_ylabel('Framewise Displacement (mm)')
         ax3.set_title('C: Framewise Displacement')
-        ax3.legend()
+        ax3.legend(fontsize=8)
         ax3.grid(True, linestyle=':', alpha=0.5)
 
         # Subplot D: DVARS
@@ -262,17 +281,28 @@ def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
             ax4.set_title('D: DVARS Over Time')
             ax4.grid(True, linestyle=':', alpha=0.5)
 
-        # Subplot E: Motion Parameters
+        # Subplot E: Motion Parameters, all in mm: rotations converted to mm at the brain radius r used for
+        # FD (as in the FD, so translations and rotations share one scale), right axis in % of r.
         ax5 = fig.add_subplot(gs[1, 1:3])
         if motion_params is not None and motion_params.size > 0 and motion_params.ndim == 2:
             labels = ['X', 'Y', 'Z', 'Pitch', 'Roll', 'Yaw']
             colors = plt.cm.tab10(np.linspace(0, 1, 6))
+            r_mm = (fd_info or {}).get('fd_radius_mm')
             for i in range(min(6, motion_params.shape[1])):
-                ax5.plot(motion_params[:, i], label=labels[i], color=colors[i])
+                y = motion_params[:, i]
+                if i >= 3 and r_mm:
+                    y = np.deg2rad(y) * r_mm
+                ax5.plot(y, label=labels[i], color=colors[i])
             ax5.set_xlabel('Time (volumes)')
-            ax5.set_ylabel('Motion (mm/degrees)')
+            if r_mm:
+                ax5.set_ylabel(f'Displacement (mm; rotations at r = {r_mm:.1f} mm)')
+                sec = ax5.secondary_yaxis('right', functions=(lambda y, r=r_mm: 100.0 * y / r,
+                                                              lambda p, r=r_mm: p * r / 100.0))
+                sec.set_ylabel('% of brain radius')
+            else:
+                ax5.set_ylabel('Motion (mm / degrees)')
             ax5.set_title('E: Motion Parameters')
-            ax5.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+            ax5.legend(bbox_to_anchor=(1.12, 1), loc='upper left')
             ax5.grid(True, linestyle=':', alpha=0.5)
 
         # Subplot F: Image Intensity Distribution
@@ -1149,7 +1179,7 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
                              fd_jenkinson_array, calc_dvars_array, motion_params,
                              image_metrics, qc_values,
                              anat_img_path, fmri_img_path,
-                             fd_power_array=fd_power_array, fd_threshold=fd_threshold)
+                             fd_power_array=fd_power_array, fd_info=fd_info)
         except Exception as e:
             nl = f"ERROR creating QC figure: {str(e)}"
             run_cmd.msg(nl, diary_file, 'FAIL')

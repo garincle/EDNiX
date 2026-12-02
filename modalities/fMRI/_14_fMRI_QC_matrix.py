@@ -425,8 +425,9 @@ def generate_qc_plots(corr_matrix, roi_names, output_dir, prefix,
     })
 
     palette = ['#4e79a7', '#f28e2b', '#59a14f']
+    # cut=0: the violins stop at the extreme values (the default KDE tails went above the axis limits)
     sns.violinplot(x='Type', y='Connectivity', data=plot_df,
-                   palette=palette, ax=ax3, inner=None, saturation=0.8)
+                   palette=palette, ax=ax3, inner=None, saturation=0.8, cut=0)
     sns.stripplot(x='Type', y='Connectivity', data=plot_df,
                   palette=palette, ax=ax3, alpha=0.7, size=5, jitter=0.1)
 
@@ -436,15 +437,20 @@ def generate_qc_plots(corr_matrix, roi_names, output_dir, prefix,
             ax3.plot([jit, 1 + jit], [lv, rv],
                      color='#7f7f7f', alpha=0.3, lw=1, ls='--')
 
-    y_max = max(np.nanmax(left_data), np.nanmax(right_data), np.nanmax(inter_data))
-    y_min = min(np.nanmin(left_data), np.nanmin(right_data), np.nanmin(inter_data))
-    if 'p_left_vs_right' in hemi:
-        ax3.text(0.5, y_max * 1.05, f"p={hemi['p_left_vs_right']:.3f}",
-                 ha='center', fontsize=10)
-    if 'p_intra_vs_inter' in hemi:
-        ax3.text(1.5, y_max * 1.10, f"p={hemi['p_intra_vs_inter']:.3f}",
-                 ha='center', fontsize=10)
-    ax3.set_ylim(y_min * 1.1, y_max * 1.15)
+    # Limits from the range of the data with additive margins (the previous y_min * 1.1 / y_max * 1.15
+    # cut the violins and fail when y_max <= 0); p-values above the data, in a reserved band.
+    y_max = float(np.nanmax(plot_df['Connectivity']))
+    y_min = float(np.nanmin(plot_df['Connectivity']))
+    span = max(y_max - y_min, 1e-6)
+    ax3.set_ylim(y_min - 0.05 * span, y_max + 0.25 * span)
+
+    def _p_txt(p):
+        return 'p<0.001' if p < 0.001 else f'p={p:.3f}'
+
+    if 'p_left_vs_right' in hemi and np.isfinite(hemi['p_left_vs_right']):
+        ax3.text(0.5, y_max + 0.08 * span, _p_txt(hemi['p_left_vs_right']), ha='center', fontsize=10)
+    if 'p_intra_vs_inter' in hemi and np.isfinite(hemi['p_intra_vs_inter']):
+        ax3.text(1.5, y_max + 0.17 * span, _p_txt(hemi['p_intra_vs_inter']), ha='center', fontsize=10)
     ax3.text(-0.1, 1.1, 'C', transform=ax3.transAxes,
              fontsize=16, fontweight='bold', va='top')
 
@@ -465,16 +471,19 @@ def generate_qc_plots(corr_matrix, roi_names, output_dir, prefix,
     def _fmt(v, decimals=3):
         return f"{v:.{decimals}f}" if np.isfinite(float(v)) else 'n/a'
 
+    def _fmt_p(v):
+        return ('n/a' if not np.isfinite(float(v)) else '<0.001' if float(v) < 0.001 else f"{float(v):.3f}")
+
     table_content = [
         # row 0 — section headers
         ["Network metrics", "", "Hemisphere results", "", "Matrix stats", ""],
         # row 1
         ["Top eigenvalue",      _fmt(metrics.get('Top_Eigenvalue',   np.nan), 2),
-         "Left vs right p",     _fmt(hemi.get('p_left_vs_right',     np.nan)),
+         "Left vs right p",     _fmt_p(hemi.get('p_left_vs_right',     np.nan)),
          "Min",                 _fmt(np.nanmin(corr_values))],
         # row 2
         ["Eigenvalue ratio",    _fmt(metrics.get('Eigenvalue_Ratio', np.nan)),
-         "Intra vs inter p",    _fmt(hemi.get('p_intra_vs_inter',    np.nan)),
+         "Intra vs inter p",    _fmt_p(hemi.get('p_intra_vs_inter',    np.nan)),
          "Max",                 _fmt(np.nanmax(corr_values))],
         # row 3
         ["Silhouette score",    _fmt(metrics.get('Silhouette_Score', np.nan)),
