@@ -41,7 +41,7 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Supp. 2 | schematic: spatial registration of the fMRI module | `library/schematic_func.py` |
 | Supp. 3 | schematic: FDG-PET registration, scenarios 1v1 / 1v2a / 1v2b with the CT path (BIDS_Tremblay, BIDS_Merida) | `library/schematic_pet_ct.py` |
 | Supp. 4 | acquisition parameters reported for every fMRI dataset (at most 4: TR, run duration, voxel volume, B0 / TE) | `library/acquisition_table.py` |
-| Supp. 5 / 6 | anatomical / functional QC | `library/qc_figures.py` |
+| Supp. 5 / 6 | anatomical / functional QC (6 f: mean Power FD in % of the brain radius) | `library/qc_figures.py` |
 | Supp. 7 | EDNiX vs FreeSurfer recon-all, human (BIDS_Park); standalone script, not a `run_paper` section (writes `Supp_Fig_07/`) | `validation/supp_freesurfer_comparison.py` |
 | Supp. 8 | longitudinal vs cross-sectional processing of the Fig. 3 datasets (BIDS_Park vs BIDS_Park_nolong, BIDS_Zhu_Garin vs its non-longitudinal copy): residual SD, slope SE, slope bias, paired subject bootstrap | `library/longitudinal_ablation.py` |
 | Supp. 8 | Fig. 3 a-f with primary cortex, both species | `library/longitudinal.py` (`FIG3_SUPP_REGIONS`) |
@@ -54,6 +54,7 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Supp. 14 | a SD of run r with the kept map (F9), b QC vs that r (F10, random-effects meta-analysis) | `fmri_fingerprints/supp_panels.py` |
 | Supp. 15 | FDG difference map of every pair of datasets (each human − each macaque, Castrillon − Merida, Garin − Tremblay), region-wise test per pair | `library/multimodal_figure.py` (`pair_differences`, `draw_supp_pair_differences`) |
 | (retired) | similarity of the regional FDG profiles between pairs of subjects: section `fdg_pairs`, runnable by name | `library/multimodal_figure.py` |
+| Supp. 17 | head-motion censoring scaled to the brain of each species: a FD (Power) in % of the brain radius r per dataset with the strict / medium / loose levels (0.4 / 0.6 / 1 % of r), b volumes censored per level and runs excluded (loose), c FD threshold vs r | `library/fd_censoring_figure.py` (EDNiX rule: `modalities/fMRI/fd_censor.py`) |
 | Supp. Table 1 | acquisition parameters per dataset (BIDS sidecars + NIfTI headers; a fMRI, b anatomy) | `library/acquisition_table.py` |
 
 Numbering of the V4 manuscript (supplementary figures renumbered by first citation, PR #88).
