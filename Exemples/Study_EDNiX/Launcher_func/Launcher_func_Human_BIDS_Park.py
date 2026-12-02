@@ -1,6 +1,9 @@
 import os
 import sys
-sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))  # the EDNiX folder
+#sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))  # the EDNiX folder
+import os, sys
+os.environ['EDNIX_DATA'] = '/scratch2/EDNiX'
+sys.path.insert(1, '/home/cgarin/PycharmProjects/EDNiX')
 import Tools.Read_atlas
 from Tools import Load_subject_with_BIDS, load_bids
 from modalities.fMRI import _0_Pipeline_launcher

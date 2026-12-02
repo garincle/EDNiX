@@ -45,7 +45,7 @@ if RESET_BEFORE_RUN:
     _000_Data_Reset.reset_all(allinfo_study_c, bids_dir, list_to_keep=list_to_keep, list_to_remove=list_to_remove,
                               dry_run=RESET_DRY_RUN, keep_registration=RESET_KEEP_REGISTRATION)
 
-Skip_step = [1,2]
+Skip_step = [2]
 _0_Pipeline_launcher.preprocess_ct(
     Skip_step, MAIN_PATH, bids_dir, species, allinfo_study_c, endct,
     animalPosition, humanPosition, orientation,

@@ -1,7 +1,9 @@
 import os
 import sys
-sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))  # the EDNiX folder
-
+#sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))  # the EDNiX folder
+import os, sys
+os.environ['EDNIX_DATA'] = '/scratch2/EDNiX'
+sys.path.insert(1, '/home/cgarin/PycharmProjects/EDNiX')
 opj = os.path.join
 opb = os.path.basename
 
@@ -108,7 +110,7 @@ if RESET_BEFORE_RUN:
     _000_Data_Reset.reset_all(allinfo_study_c, bids_dir, list_to_keep=list_to_keep, list_to_remove=list_to_remove,
                               dry_run=RESET_DRY_RUN, scope=RESET_SCOPE)
 
-Skip_step = ['itk_1','itk_2','itk_3','flat_map', 'Clean', 'fs_extras', 'sphere']
+Skip_step = [1,2,3,4,5,6,'itk_1','itk_2','flat_map', 'Clean', 'fs_extras', 'sphere']
 ########################################################################################################################
 #                                       Run the preprocessing steps                                                    #
 ########################################################################################################################
