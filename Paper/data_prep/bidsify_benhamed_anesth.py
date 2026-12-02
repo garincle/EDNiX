@@ -14,8 +14,8 @@ What it does (nothing in the source folders or in BIDS_BenHamed is modified):
   2. Converts each series with dcm2niix (-z y, BIDS sidecar, anonymised) and renames it to BIDS:
      sub-<ID>/ses-<n>/func/sub-<ID>_ses-<n>_task-rest_run-<k>_bold.nii.gz (+ .json), one session per scan date.
   3. Anat:
-     - animal already processed in BIDS_BenHamed (Elak, Toumai): sub-<ID>/ses-1/anat is a SYMLINK to
-       BIDS_BenHamed/sub-<ID>/ses-1/anat (processed anat reused, never re-run, identical in both states;
+     - animal already processed in BIDS_BenHamed (Elak, Toumai): sub-<ID>/ses-1/anat is a HARD-LINKED copy
+       (cp -al) of BIDS_BenHamed/sub-<ID>/ses-1/anat (processed anat reused, never re-run, identical in both states;
        the EDNiX fMRI pipeline only reads anat/).
      - Quito (not in BIDS_BenHamed): T1w = ADD_S14_S16 (average of MPRAGE 14+16, 0.5 mm iso), T2w = SPACE 19
        (0.5 mm iso), converted from the extracted DICOM of the 2017-03-09 session; needs one anat run.
@@ -214,19 +214,25 @@ def main():
         src = os.path.join(BENHAMED, f'sub-{sub}', 'ses-1', 'anat')
         if any(s == sub for s, *_ in ANAT_DICOM):
             continue
-        log(f'[{sub}] anat = link to {src}')
+        # HARD-LINKED copy (cp -al), not a symlink: the Singularity containers bind only the BIDS folder, so AFNI
+        # cannot follow a symlink to BIDS_BenHamed (step 3 then skips anat_space-acpc_res-func and step 5 crashes).
+        # Hard links: no extra space, real files inside this BIDS; the fMRI pipeline only reads anat/.
+        log(f'[{sub}] anat = hard-linked copy of {src}')
         if not os.path.isdir(src):
             sys.exit(f'ERROR: {src} absent and {sub} has no ANAT_DICOM entry')
         if os.path.islink(link_dst):
-            if os.path.realpath(link_dst) != os.path.realpath(src):
-                sys.exit(f'ERROR: {link_dst} points to {os.readlink(link_dst)}, expected {src}')
-            log('    = link exists')
-        elif os.path.exists(link_dst):
-            sys.exit(f'ERROR: {link_dst} exists and is not a link: remove it by hand if it should be the BenHamed anat')
+            log(f'    - old symlink replaced: {link_dst} -> {os.readlink(link_dst)}')
+            if not dry:
+                os.unlink(link_dst)
+        if os.path.isdir(link_dst):
+            log('    = copy exists')
         elif not dry:
             os.makedirs(os.path.dirname(link_dst), exist_ok=True)
-            os.symlink(src, link_dst)
-            log('    + link created')
+            r = subprocess.run(['cp', '-al', src, link_dst], capture_output=True, text=True)
+            if r.returncode != 0:        # other filesystem: plain copy
+                log(f'    ! cp -al failed ({r.stderr.strip()[:200]}), plain copy')
+                subprocess.run(['cp', '-a', src, link_dst], check=True)
+            log('    + copy created')
     for sub, rel, suffix in ANAT_DICOM:
         log(f'[{sub}] anat {suffix} from DICOM {rel}')
         target = os.path.join(OUT, f'sub-{sub}', 'ses-1', 'anat', f'sub-{sub}_ses-1_{suffix}')
@@ -269,14 +275,14 @@ def main():
                        Authors=['Ben Hamed S', 'Garin C'],
                        GeneratedBy=[dict(Name='bidsify_benhamed_anesth.py', Description='EDNiX project, from ' + ANES + ' and ' + RAW)],
                        SourceDatasets=[dict(URL='file:///scratch2/EDNiX/Macaque/BIDS_BenHamed',
-                                            Description='anat of Elak/Toumai (symlinked, already processed)')]),
+                                            Description='anat of Elak/Toumai (hard-linked copy, already processed)')]),
                   f, indent=4)
     with open(os.path.join(OUT, 'participants.tsv'), 'w', newline='') as f:
         w = csv.writer(f, delimiter='\t')
         w.writerow(['participant_id', 'species', 'anat_source'])
         for sub in subjects:
             w.writerow([f'sub-{sub}', 'Macaca mulatta',
-                        'DICOM (this dataset)' if any(s == sub for s, *_ in ANAT_DICOM) else 'BIDS_BenHamed (symlink)'])
+                        'DICOM (this dataset)' if any(s == sub for s, *_ in ANAT_DICOM) else 'BIDS_BenHamed (hard-linked copy)'])
     for sub, rows in sessions_rows.items():
         if not rows:
             continue
@@ -287,7 +293,7 @@ def main():
     with open(os.path.join(OUT, 'README'), 'w') as f:
         f.write(f'Built {datetime.date.today()} by bidsify_benhamed_anesth.py from "{RAW}".\n'
                 'Anaesthetised resting-state fMRI of the BenHamed macaques (awake data: BIDS_BenHamed).\n'
-                'anat/ of animals present in BIDS_BenHamed is a symlink to their processed anat there.\n')
+                'anat/ of animals present in BIDS_BenHamed is a hard-linked copy of their processed anat there.\n')
     with open(os.path.join(OUT, '.bidsignore'), 'w') as f:
         f.write('QC_bidsify/\n')
 
@@ -297,7 +303,7 @@ def main():
     os.makedirs(qc, exist_ok=True)
     log('\nQC (header axes, shape, voxel, TR, slice timing):')
     for nii in sorted(glob.glob(os.path.join(OUT, 'sub-*', 'ses-*', '*', 'sub-*.nii.gz'))):
-        if '/anat/' in nii and os.path.islink(os.path.dirname(nii)):
+        if '/anat/' in nii and not nii.startswith(os.path.join(OUT, 'sub-Quito')):
             continue
         img = nib.load(nii)
         js = nii.replace('.nii.gz', '.json')
