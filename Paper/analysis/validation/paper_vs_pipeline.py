@@ -228,7 +228,7 @@ def compare(old_root, new_paper):
         panel(f"Supp 10 {n}", N("Supp_Fig_10", {"F1e_convergence": "a_", "F5_region_invariance":
                                                "c_"}.get(n, "b_") + n),
               opj(fig, "Paper", n + ".png"))
-    # Supp 9
+    # Supp 11
     table("Supp 13b run r by state", P("Supp_Fig_13"), "b_run_r_by_state",
           opj(gm, "run_r_to_selection_criterion_by_state.xlsx"))
     lines("Supp 13b statistics", T("Supp_Fig_13"), opj(fig, "Fig6", "6c_arousal_state_F8b.txt"),

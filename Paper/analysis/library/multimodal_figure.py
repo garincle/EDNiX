@@ -11,14 +11,17 @@ Figure 6 -- Multimodal, multi-species imaging approaches to build an intersectio
  d  (right of c) the same agreement between the two macaque datasets (only when PET_DATASETS holds two macaques);
  e  regional bratio of every dataset (bars from 0 = the values of the maps), every subject as a dot; stars = difference
     of each human dataset with the macaque datasets pooled (permutation test, BH-FDR across regions within a dataset);
- f  regional difference macaque - human (mean of the macaque dataset means minus mean of the human dataset means, per
-    homologous EDNiX region) painted on the human atlas and surface, symmetric scale +/- DIFF_RANGE, same colour map as
-    a and c (jet); only the regions significant in e (F_SIGNIFICANT, Clément 2026-11-23);
+ f  regional difference human - macaque (mean of the human dataset means minus mean of the macaque dataset means, per
+    homologous EDNiX region; sign human - macaque since 2026-12-02, Clément: the map is on a human brain) painted on
+    the human atlas and surface, symmetric scale +/- DIFF_RANGE, same colour map as a and c (jet); only the regions
+    significant in e (F_SIGNIFICANT, Clément 2026-11-23);
  g  (right of f) multimodal fingerprint of each species (radar): volume, positive coupling to the retrosplenial seed
     and FDG, each z-scored across the regions within each subject, mean +- SEM. PANEL_D = 'summary': heatmap + forest
     plot instead, full width.
- Supplementary Figure 15 (draw_supp_pairs): Pearson r between the regional profiles of pairs of subjects by class
-    (same subject eyes open / closed, within a dataset, between the human datasets, human vs macaque).
+ Supplementary Figure 15 (draw_supp_pair_differences, Clément 2026-12-02): the difference map of f for every pair of
+    FDG datasets (each human vs each macaque dataset, and the two datasets of each species), same scale as f.
+ Retired (section fdg_pairs, runnable by name; draw_supp_pairs): Pearson r between the regional profiles of pairs of
+    subjects by class (same subject eyes open / closed, within a dataset, between the human datasets, human vs macaque).
 Regions grouped by lobe in the order of the atlas sunburst of Figure 1 (Atlas_nomenclature.atlas_order), radars
 counter-clockwise from the top as the sunburst, lobe colours of Figure 1 on the rim and under the bars.
 
@@ -26,7 +29,9 @@ Data, units and level conventions: multimodal_profiles.py, pet_datasets.py. Colo
 (paper_style.py); the datasets of a species differ by marker (paper_style.dataset_marker) and, for the bars, by hatching.
   figure6_stats()        every table and test (paper_stats.figure6, paper_stats.supp15)
   draw_figure6()         surface renders + the figure + its legend (paper_figures.figure6)
-  draw_supp_pairs()      Supplementary Figure 15 (paper_figures.supp15)
+  pair_differences()     difference + test of every pair of FDG datasets (paper_stats.supp15)
+  draw_supp_pair_differences()  Supplementary Figure 15 (paper_figures.supp15)
+  draw_supp_pairs()      retired pair-similarity figure (paper_figures.fdg_pairs)
 A second macaque dataset is added by one line in PET_DATASETS: c, d, e and f follow (with one macaque, d is left out).
 """
 import os
@@ -120,7 +125,15 @@ BRATIO_RANGE = None                         # (low, high) shared scale; None = 1
 DIFF_RANGE = 0.2                            # +/- colour range of the difference maps (Clément 2026-11-05: -0.2..0.2,
                                             # saturated beyond); None = max |difference| over the regions
 SURF_DIR = 'surfaces_figure6_jet'           # sub-folder of each group-mean result (renders of _shifted_map)
-DIFF_DIR = 'Grp_PET_regional_difference_Macaque_minus_Human'   # in <bids>/Results/ of the first human dataset
+DIFF_DIR = 'Grp_PET_regional_difference_Human_minus_Macaque'   # in <bids>/Results/ of the first human dataset (new
+#                                           folder with the new sign, 2026-12-02: no render of the old sign is reused)
+PAIR_DIR = 'Grp_PET_regional_difference_{a}_minus_{b}'          # Supp. 15, in <bids>/Results/ of the host dataset
+SUPP15_SIGNIFICANT = False                  # Supp. 15: False = every region painted (descriptive: with n = 2 macaques
+#                                           (Tremblay) a pair test can hardly reach q < 0.05); True = q < ALPHA only, as f
+F_WIDTH, G_GAP = 64.0, 1.5                  # f surface width (mm; was 52) and gap between the two radars of g (was 3):
+#                                           larger brain, radars closer (Clément 2026-12-02)
+G_SHORT_NAMES = True                        # g: Figure 4 abbreviations on the spokes (PFC, Motor, MT/IT/TP...); False:
+#                                           full names wrapped (overlapped at print size, Clément 2026-12-02)
 F_SIGNIFICANT = 'all'                       # regions painted in f (Clément 2026-11-23: significant differences only):
                                             # 'all' = BH q < ALPHA vs the pooled macaques (stars of e) in EVERY human
                                             # dataset, with the sign of the f difference; 'any' = in at least one human
@@ -137,9 +150,15 @@ FIG_W = 183 * MM                            # Nature double column
 
 
 def ds_name(label):
-    """'Human_Castrillon' -> 'Human, Castrillon' (figure text)."""
+    """'Human_Castrillon' -> 'Human, Castrillon', 'Macaque_Garin' (BIDS_Macaque_FDG_Garin) -> 'Macaque, Garin' (figure
+    text: the species and the modality are not repeated in the dataset name)."""
     sp = next((s for l_, s, _ in PET_DATASETS if l_ == label), None)
-    return f'{sp}, {PS.dataset_short(label, sp)}' if sp else label
+    if not sp:
+        return label
+    short = PS.dataset_short(label, sp)
+    for pre in (f'{sp}_', 'FDG_'):
+        short = short[len(pre):] if short.startswith(pre) else short
+    return f'{sp}, {short}'
 
 
 def ds_species(label):
@@ -216,8 +235,15 @@ def _shifted_map(path, low, high, out_dir):
 def _render(result, key, sp, rng, out):
     """PNG of map `key` of a pet_group-like result on the surfaces of sp, colour map jet on rng = (low, high), no colour
     bar in the render (one shared matplotlib bar in the figure); or the PNG of a previous run."""
+    stamp = opj(out, 'render_range.json')                 # colour range of the PNG in this folder (2026-12-02)
     if not RUN_SURFACES:
         found = sorted(glob.glob(opj(out, '*.png')))
+        if found:
+            import json
+            old = json.load(open(stamp)) if os.path.isfile(stamp) else None
+            if old is None or not np.allclose(old, rng, atol=5e-4):
+                print(f'  [WARN] {out}: reused render drawn on range {old}, colour bar says {tuple(rng)} '
+                      f'(RUN_SURFACES = True to redraw it)')
         return found[0] if found else None
     from Statistics.Group_PET import pet_surface
     from Tools import Load_EDNiX_requirement
@@ -231,7 +257,12 @@ def _render(result, key, sp, rng, out):
         scene_template=opj(atlas_ednix, 'surfaces', 'Native_resol', sp + '_thickness.scene'),
         maps=['mean_all'], projection='ribbon', surface_type='inflated', output_dir=out,
         ranges={'mean_all': (0.0, rng[1] - rng[0])}, show_colorbar=False)
-    return done['mean_all'].replace('.dscalar.nii', '.png') if 'mean_all' in done else None
+    if 'mean_all' not in done:
+        return None
+    import json
+    with open(stamp, 'w') as fh:
+        json.dump([float(rng[0]), float(rng[1])], fh)
+    return done['mean_all'].replace('.dscalar.nii', '.png')
 
 
 def difference_volume(mean_result, diff, sp, out_dir):
@@ -253,14 +284,23 @@ def difference_volume(mean_result, diff, sp, out_dir):
     return path
 
 
+_MEANS = {}                                     # group-mean results of this run, shared by Figure 6 and Supp. 15
+
+
+def _group_means():
+    """{dataset: pet_group result + bids} of every dataset of PET_DATASETS, computed once per run (_MEANS)."""
+    for label, sp, bids in PET_DATASETS:
+        if label not in _MEANS:
+            _MEANS[label] = dict(_group_mean(label, sp, bids), bids=bids)
+    return {label: _MEANS[label] for label, _, _ in PET_DATASETS}
+
+
 def surface_pngs(diffs=None):
     """Group mean bratio of every dataset of PET_DATASETS in its template space, rendered on the surfaces of its
-    species with one shared scale, and (diffs = {'species': Series region -> macaque - human}) the regional difference
+    species with one shared scale, and (diffs = {'species': Series region -> human - macaque}) the regional difference
     painted on the atlas of the first human dataset and rendered on the human surface (symmetric scale).
     Returns ({dataset: png}, (low, high), {'species': png}, (-d, d))."""
-    means = {}
-    for label, sp, bids in PET_DATASETS:
-        means[label] = dict(_group_mean(label, sp, bids), bids=bids)
+    means = _group_means()
     rng = BRATIO_RANGE
     if rng is None:
         vals = []
@@ -320,12 +360,13 @@ def pooled_reference(w):
 
 
 def species_difference(w):
-    """Series region -> mean of the dataset means of REFERENCE_SPECIES minus mean of the dataset means of the other
-    species (each dataset weighs once, whatever its n): f."""
+    """Series region -> mean of the dataset means of the human (non-reference) species minus mean of the dataset means
+    of REFERENCE_SPECIES (each dataset weighs once, whatever its n): f. Sign human - macaque since 2026-12-02 (was
+    macaque - human): f is painted on the human brain, and it is the sign of the stars of e."""
     means = w.groupby(level=0, sort=False).mean()
     mac = [d for d in macaque_datasets() if d in means.index]
     hum = [d for d in human_datasets() if d in means.index]
-    return means.loc[mac].mean() - means.loc[hum].mean()
+    return means.loc[hum].mean() - means.loc[mac].mean()
 
 
 def pet_dataset_stats(regions=None):
@@ -335,7 +376,7 @@ def pet_dataset_stats(regions=None):
       between    Castrillon vs Merida, per region (systematic difference between the human datasets)
       agree      agreement of the regional group means of the two human datasets: b
       agree_mac  the same for the two macaque datasets (None with one macaque): d
-      species_diff  macaque - human per region (dataset means averaged within species): f
+      species_diff  human - macaque per region (dataset means averaged within species): f
       pairs / ptest   pairwise subject-profile similarity and the label-permutation test (one session per subject)
       sessions   the session used for every subject in the pair classes."""
     df = PD.dataset_table(PET_DATASETS, ATLAS, LEVEL, DESC, MIN_VOXELS, sessions=False, session_rule=SESSION_RULE)
@@ -365,25 +406,155 @@ def pet_dataset_stats(regions=None):
 def significant_regions(pet, rule=None):
     """Regions of f kept by F_SIGNIFICANT (rule overrides it): the stars of e (each human dataset vs the pooled macaques,
     BH q < ALPHA) in every ('all') or at least one ('any') human dataset, with the same sign as the f difference
-    (macaque - human = - difference of the stats table). None: every region."""
+    (human - macaque = difference of the stats table, dataset - pooled macaques). None: every region."""
     rule = F_SIGNIFICANT if rule is None else rule
     diff = pet['species_diff']
     if not rule:
         return list(diff.index)
     st = pet['stats']
     st = st[st['dataset'].isin(human_datasets())].copy()
-    st['ok'] = (st['q_fdr'] < ALPHA) & (np.sign(-st['difference']) == np.sign(st['region'].map(diff)))
+    st['ok'] = (st['q_fdr'] < ALPHA) & (np.sign(st['difference']) == np.sign(st['region'].map(diff)))
     per = st.groupby('region')['ok']
     keep = per.all() if rule == 'all' else per.any()
     return [r for r in diff.index if keep.get(r, False)]
 
 
 def regional_differences(pet):
-    """{'species': Series region -> macaque - human} (difference map of f), only the regions of significant_regions
+    """{'species': Series region -> human - macaque} (difference map of f), only the regions of significant_regions
     (the others are NaN -> 0 in the painted volume -> not displayed)."""
     d = pet['species_diff'].copy()
     d[~d.index.isin(significant_regions(pet))] = np.nan
     return {'species': d}
+
+
+# ═════════════════════════════════════════════════════════════════════════════════ Supplementary Figure 15
+def pair_list():
+    """Every pair of FDG datasets as (a, b, host species), difference a - b painted on the surface of the host species:
+    each human dataset minus each macaque dataset (sign of f), then, within each species, the second dataset of
+    PET_DATASETS minus the first (Castrillon - Merida, Garin - Tremblay). 2 humans x 2 macaques: 6 pairs."""
+    hum, mac = human_datasets(), macaque_datasets()
+    out = [(h, m, ds_species(h)) for h in hum for m in mac]
+    for grp in (hum, mac):
+        out += [(grp[j], grp[i], ds_species(grp[i])) for i in range(len(grp)) for j in range(i + 1, len(grp))]
+    return out
+
+
+def pair_differences(pet):
+    """Supp. 15: regional difference of the group means a - b of every pair of pair_list and the region-wise test of a
+    vs b (TEST, N_PERM; BH-FDR across the regions, within the pair). Rows: pair, a, b, host, region, difference
+    (= mean a - mean b), hedges_g, p, q_fdr, n_a, n_b."""
+    w = pet['w']
+    present = set(w.index.get_level_values(0))
+    out = []
+    for a, b, host in pair_list():
+        if a not in present or b not in present:
+            continue
+        st = PD.compare_to_reference(w.loc[[a, b]], b, TEST, N_PERM)
+        st = st[st['dataset'] == a]
+        out.append(pd.DataFrame(dict(pair=f'{a} - {b}', a=a, b=b, host=host, region=st['region'].values,
+                                     difference=st['difference'].values, hedges_g=st['hedges_g'].values,
+                                     p=st['p'].values, q_fdr=st['q_fdr'].values, n_a=st['n_dataset'].values,
+                                     n_b=st['n_ref'].values)))
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame(
+        columns=['pair', 'a', 'b', 'host', 'region', 'difference', 'hedges_g', 'p', 'q_fdr', 'n_a', 'n_b'])
+
+
+def pair_pngs(pairs, drng):
+    """One render per pair (difference a - b painted on the atlas of the first dataset of the host species, rendered on
+    its surface, jet on drng = the scale of f), each in its own folder <bids>/Results/PAIR_DIR. {pair: png}."""
+    means = _group_means() if RUN_SURFACES else {}
+    out = {}
+    for pair, g in pairs.groupby('pair', sort=False):
+        host = g['host'].iloc[0]
+        lab = next(l_ for l_, s_, _ in PET_DATASETS if s_ == host)
+        bids = next(b_ for l_, _, b_ in PET_DATASETS if l_ == lab)
+        diff = g.set_index('region')['difference'].copy()
+        if SUPP15_SIGNIFICANT:
+            diff[g.set_index('region')['q_fdr'] >= ALPHA] = np.nan
+        d_out = opj(bids, 'Results', PAIR_DIR.format(a=g['a'].iloc[0], b=g['b'].iloc[0]))
+        if RUN_SURFACES:
+            path = difference_volume(means[lab], diff, host, d_out)
+            res = {'output_dir': d_out, 'bids': bids, 'maps': {'regional_difference': path}}
+        else:
+            res = {'output_dir': d_out, 'bids': bids, 'maps': {}}
+        out[pair] = _render(res, 'regional_difference', host, drng, opj(d_out, SURF_DIR))
+    return out
+
+
+def build_supp_pair_differences(pairs, pngs, drng):
+    """Supp. 15 layout (183 mm): rows = human datasets x columns = macaque datasets (human - macaque, as f), then one
+    row with the pair of each species; title = pair, n and the regions with q < ALPHA; one jet colour bar."""
+    hum, mac = human_datasets(), macaque_datasets()
+    cross = [[f'{h} - {m}' for m in mac] for h in hum]
+    within = [p_ for p_ in pairs['pair'].unique() if p_ not in sum(cross, [])]
+    grid = cross + [within[i:i + len(mac)] for i in range(0, len(within), max(1, len(mac)))]
+    ncol = max(len(r) for r in grid)
+    imgs = {k: (MP.autocrop(plt.imread(v)) if v and os.path.isfile(v) else None) for k, v in pngs.items()}
+    aspect = max([im.shape[1] / im.shape[0] for im in imgs.values() if im is not None] or [2.3])
+    W = FIG_W / MM
+    L, R, GAP, title_h, row_gap = 4.0, 2.0, 6.0, 8.0, 3.0
+    cw = (W - L - R - GAP * (ncol - 1)) / ncol
+    hs = cw / aspect
+    head = 5.0                                              # 'Human - macaque' / 'Within species' row headers
+    H = 2 + head + len(cross) * (title_h + hs + row_gap) + head + (len(grid) - len(cross)) * (title_h + hs + row_gap) + 10
+    by = {p_: g for p_, g in pairs.groupby('pair', sort=False)}
+    letters = iter('abcdefghijkl')
+    with plt.rc_context(PAPER_RC):
+        fig = plt.figure(figsize=(FIG_W, H * MM))
+        top = 2.0
+        for i, row_ in enumerate(grid):
+            if i == 0 or i == len(cross):
+                fig.text(L / W, 1 - top / H, 'Human - Macaque' if i == 0 else 'Within species',
+                         fontsize=7, fontweight='bold', va='top')
+                top += head
+            for j, pair in enumerate(row_):
+                g = by.get(pair)
+                if g is None:
+                    continue
+                a, b = g['a'].iloc[0], g['b'].iloc[0]
+                nq = int((g['q_fdr'] < ALPHA).sum())
+                title = (f'{ds_name(a)} (n = {int(g.n_a.iloc[0])}) - {ds_name(b)} (n = {int(g.n_b.iloc[0])})\n'
+                         f'q < {ALPHA:g}: {nq}/{len(g)} regions')
+                x = L + j * (cw + GAP)
+                _surface_axes(fig, x, top + title_h, cw, hs, imgs.get(pair), title, '0.15', fontsize=5.5, bold=False)
+                fig.text((x - 2.5) / W, 1 - (top + 1.0) / H, next(letters), fontsize=8, fontweight='bold', va='top')
+            top += title_h + hs + row_gap
+        if drng is not None:
+            _colorbar(fig, W / 2 - 20, top + 0.5, 40, drng, 'bratio difference (first - second dataset)', 'jet')
+        return fig
+
+
+def supp_pair_differences_legend(pairs, drng):
+    n_pairs = pairs['pair'].nunique()
+    per = '; '.join(f'{ds_name(g.a.iloc[0])} - {ds_name(g.b.iloc[0])}: {int((g.q_fdr < ALPHA).sum())} of {len(g)}'
+                    for _, g in pairs.groupby('pair', sort=False))
+    return (f'Supplementary Figure 15 | Regional difference of FDG uptake for every pair of datasets. Difference of the '
+            f'group-mean brain ratio (bratio) between the two datasets of each pair (first - second; {n_pairs} pairs; '
+            f'homologous EDNiX regions of level {LEVEL}, sessions as in Figure 6), painted on the atlas and inflated '
+            f'surface of the species of the first dataset. Top, each human dataset minus each macaque dataset (sign '
+            f'and scale of Figure 6f); bottom, the two datasets of each species. '
+            + ('Every region is shown (descriptive)' if not SUPP15_SIGNIFICANT else
+               f'Only the regions with q < {ALPHA:g} are shown')
+            + f'; colour scale {drng[0]:+.2f} to {drng[1]:+.2f} (jet, saturated beyond). Region-wise {TEST} test '
+            f'between the two datasets, Benjamini-Hochberg across regions within each pair; regions with q < {ALPHA:g}: '
+            f'{per}. With n = 2 macaques (Tremblay) the smallest attainable P is coarse and these tests have little '
+            f'power.')
+
+
+def draw_supp_pair_differences(pairs, pre, drng=None):
+    """Supplementary Figure 15 (<pre>.png/.svg/.pdf, <pre>_legend.txt): difference maps of every pair of datasets."""
+    os.makedirs(os.path.dirname(pre), exist_ok=True)
+    if drng is None:                                    # the scale of f: DIFF_RANGE, else the largest |difference|
+        dmax = DIFF_RANGE or float(np.nanmax(np.abs(pairs['difference'].values)))
+        drng = (-dmax, dmax)
+    fig = build_supp_pair_differences(pairs, pair_pngs(pairs, drng), drng)
+    for ext in ('png', 'svg', 'pdf'):
+        fig.savefig(f'{pre}.{ext}', dpi=300 if ext == 'png' else None, bbox_inches='tight')
+    plt.close(fig)
+    with open(pre + '_legend.txt', 'w') as f:
+        f.write(textwrap.fill(supp_pair_differences_legend(pairs, drng), 110) + '\n')
+    print(f'  [FIG] {pre}.png')
+    return pre
 
 
 PAIR_ORDER = ['same subject, other session', 'within {a}', 'within {b}', 'between human datasets', 'human vs macaque']
@@ -486,6 +657,11 @@ def _draw_pairs(ax, pairs, ptest, fontsize=5.5):
                      f'(label permutation)', fontsize=fontsize, color='0.2', loc='left', pad=9)
 
 
+def _g_name(region, width=13):
+    """Spoke name of g: Figure 4 abbreviation (G_SHORT_NAMES) or the full name wrapped."""
+    return MP.radar_short(region, width) if G_SHORT_NAMES else MP.radar_name(region, width)
+
+
 def _draw_radars(fig, x0, x1, top, d, lab_w, lab_h, title_h, prof_c, regions_c, summ, fs_lab):
     """g: one multimodal radar per species (D_MODALITIES), side by side and centred between x0 and x1 (mm), the species
     name just above its region names, and right below them one legend line per modality with its cross-species
@@ -494,14 +670,14 @@ def _draw_radars(fig, x0, x1, top, d, lab_w, lab_h, title_h, prof_c, regions_c, 
     rmax = max(np.nanmax(np.abs(prof_c[sp][m].reindex(columns=regions_c).mean().values))
                for sp in SPECIES[:2] for m in mods_present)
     rmax = float(np.ceil(rmax * 1.2 * 2) / 2)
-    gap = 3.0                                                   # mm between the region names of the two radars
+    gap = G_GAP                                                 # mm between the region names of the two radars
     mid = (x0 + x1) / 2
     xs = (mid - gap / 2 - lab_w - d, mid + gap / 2 + lab_w)
-    top_lines = MP.radar_name(regions_c[0], 13).count('\n') + 1
+    top_lines = _g_name(regions_c[0], 13).count('\n') + 1
     for xr, sp in zip(xs, SPECIES[:2]):
         ax = _axes_mm(fig, xr, top + title_h + lab_h, d, d, projection='polar')
         MP.draw_radar(ax, {m: prof_c[sp][m] for m in mods_present}, regions_c, sp,
-                      SPECIES_COLORS.get(sp, 'black'), fontsize=fs_lab, rlim=(-rmax, rmax), width=13)
+                      SPECIES_COLORS.get(sp, 'black'), fontsize=fs_lab, rlim=(-rmax, rmax), width=13, namer=_g_name)
         ax.set_title(sp, fontsize=fs_lab + 2, color=SPECIES_COLORS.get(sp, 'black'), fontweight='bold',
                      pad=1 + 1.2 * fs_lab * top_lines)      # just above the top region name
         ax.set_yticks([-rmax / 2, 0, rmax / 2])
@@ -634,6 +810,7 @@ def _colorbar(fig, x, top, w, rng, label, cmap, fontsize=5.5):
     ax = _axes_mm(fig, x, top, w, 1.6)
     cb = fig.colorbar(ScalarMappable(Normalize(*rng), cmap), cax=ax, orientation='horizontal')
     cb.set_ticks([rng[0], (rng[0] + rng[1]) / 2, rng[1]])
+    cb.set_ticklabels([f'{v:.2f}' for v in (rng[0], (rng[0] + rng[1]) / 2, rng[1])])   # 2 decimals (was 4)
     cb.ax.tick_params(labelsize=fontsize - 0.5, length=1.5, pad=1)
     cb.outline.set_linewidth(0.4)
     cb.set_label(label, fontsize=fontsize, labelpad=1)
@@ -647,7 +824,7 @@ def build_figure(pngs, rng, pet, prof_c, regions_c, summ=None, si=None, dpngs=No
       c  group-mean surfaces of the macaque datasets            d  agreement of the two macaque datasets (right of c)
          one shared jet colour bar for a and c, under c (the renders carry none)
       e  regional bratio of every dataset (bars)
-      f  macaque - human regional difference on the human surface (significant regions only, jet, own colour bar)
+      f  human - macaque regional difference on the human surface (significant regions only, jet, own colour bar)
       g  multimodal radars (right of f)
     With one macaque dataset, c holds one surface and d is left out. The pairwise subject similarity is Supplementary
     Figure 15 (draw_supp_pairs). PANEL_D = 'summary': heatmap + forest plot under f instead of the radars."""
@@ -662,7 +839,7 @@ def build_figure(pngs, rng, pet, prof_c, regions_c, summ=None, si=None, dpngs=No
         W = FIG_W / MM
         L, R, GAP = 6.0, 1.5, 3.0
         fs_lab = 5.0
-        names_c = [MP.radar_name(r, 13) for r in regions_c]
+        names_c = [_g_name(r, 13) for r in regions_c]
         fig = plt.figure(figsize=(FIG_W, 1.0))
         lab_w = _text_mm(fig, names_c, fs_lab) + 2.0
         pt = 25.4 / 72
@@ -691,11 +868,11 @@ def build_figure(pngs, rng, pet, prof_c, regions_c, summ=None, si=None, dpngs=No
         hb = 34.0
         # row 4: f (surface + colour bar) and the radars
         top_f = top_e + hb + b_lab + 3
-        wf = 52.0
-        d = float(min(38.0, (W - R - L - wf - 4.0 - 3.0) / 2 - 2 * lab_w))
-        if d < 28.0:                                            # long region names: give the radars room from f
-            wf -= min(12.0, 2 * (28.0 - d))
-            d = float(min(38.0, (W - R - L - wf - 4.0 - 3.0) / 2 - 2 * lab_w))
+        wf = F_WIDTH
+        d = float(min(38.0, (W - R - L - wf - 4.0 - G_GAP) / 2 - 2 * lab_w))
+        if d < 24.0:                                            # long region names: give the radars room from f
+            wf -= min(12.0, 2 * (24.0 - d))
+            d = float(min(38.0, (W - R - L - wf - 4.0 - G_GAP) / 2 - 2 * lab_w))
         hf = wf / aspect
         f_extra = 9.0                                           # colour bar of f + its label
         x_rad = L + wf + 4.0
@@ -737,7 +914,7 @@ def build_figure(pngs, rng, pet, prof_c, regions_c, summ=None, si=None, dpngs=No
         # f, centred on the height of the radars
         fy = top_f + 6 + (0.0 if summary else max(0.0, (title_h + 2 * lab_h + d - 6 - hf - f_extra) / 2))
         n_sig, n_all = len(significant_regions(pet)), len(pet['species_diff'])
-        f_title = f'{REFERENCE_SPECIES} - {SPECIES[0]}'
+        f_title = f'{SPECIES[0]} - {REFERENCE_SPECIES}'
         if F_SIGNIFICANT:
             f_title += f'\n(q < {ALPHA:g}, {n_sig}/{n_all} regions)'
         _surface_axes(fig, L, fy, wf, hf, imgs.get(('diff', 'species')), f_title, '0.15', fontsize=6.5, bold=True)
@@ -761,7 +938,7 @@ def build_figure(pngs, rng, pet, prof_c, regions_c, summ=None, si=None, dpngs=No
 
 
 def draw_supp_pairs(pet, pre):
-    """Supplementary Figure 15: Pearson r between the regional FDG profiles of pairs of subjects, by class
+    """Retired supplementary figure (section fdg_pairs): Pearson r between the regional FDG profiles of pairs of subjects, by class
     (<pre>.png/.svg/.pdf and <pre>_legend.txt)."""
     os.makedirs(os.path.dirname(pre), exist_ok=True)
     with plt.rc_context(PAPER_RC):
@@ -781,7 +958,7 @@ def supp_pairs_legend(pet):
     a, b = HUMAN_DATASETS
     t = pet['ptest'].iloc[0] if len(pet['ptest']) else None
     return (
-        f'Supplementary Figure 15 | Similarity of the regional FDG profiles between subjects. Pearson r between the '
+        f'Supplementary Figure (retired) | Similarity of the regional FDG profiles between subjects. Pearson r between the '
         f'regional bratio profiles (EDNiX level {LEVEL}, {len(pet["regions"])} regions) of pairs of subjects, by '
         f'class: the same {ds_name(b)} subject in its two sessions (eyes open vs eyes closed), two subjects of the same '
         f'dataset, one subject of each human dataset, a human and a macaque. One session per subject in the '
@@ -839,7 +1016,7 @@ def legend_text(pet, prof_c, regions_c, rng, cmc, summ=None, drng=None):
         f'(***) across regions within a dataset (' + ', '.join(f'{ds_name(d_)} {k} significant'
                                                            for d_, k in nsig.items()) + '); with '
         f'{sum(n.get(m, 0) for m in macs)} macaques the test is coarse and the difference descriptive. '
-        f'{lf}, Regional difference {REFERENCE_SPECIES.lower()} - {SPECIES[0].lower()} (mean of the dataset means of '
+        f'{lf}, Regional difference {SPECIES[0].lower()} - {REFERENCE_SPECIES.lower()} (mean of the dataset means of '
         f'each species, each dataset weighted once; homologous EDNiX regions of level {LEVEL}) painted on the human atlas '
         f'and surface' + (f', colour scale {drng[0]:+.2f} to {drng[1]:+.2f} (jet, as {la} and {lc}; saturated beyond)'
                           if drng else '')
@@ -933,7 +1110,7 @@ def stats_tables(st):
     pet = st['pet']
     if pet.get('agree_mac') is not None:
         out['D_agreement_macaques'] = pet['agree_mac']
-    out['F_macaque_minus_human'] = pet['species_diff'].rename('difference').rename_axis('region').reset_index()
+    out['F_human_minus_macaque'] = pet['species_diff'].rename('difference').rename_axis('region').reset_index()
     out.update(B_bratio=pet['w'].reset_index(), B_vs_macaque=pet['stats'], B_region_coverage=pet['coverage'],
                C_human_datasets_regions=pet['between'], C_agreement=pet['agree'], C_pair_similarity=pet['pairs'],
                C_pair_test=pet['ptest'], C_sessions_used=pet['sessions'])
@@ -971,7 +1148,7 @@ def main():
     st = figure6_stats()
     pre = opj(OUT_DIR, 'Figure_6_multimodal')
     draw_figure6(st, pre)
-    draw_supp_pairs(st['pet'], opj(OUT_DIR, 'Supp_Figure_13_FDG_pair_similarity'))
+    draw_supp_pair_differences(pair_differences(st['pet']), opj(OUT_DIR, 'Supp_Figure_15_FDG_pair_differences'))
     with pd.ExcelWriter(pre + '_data.xlsx') as xw:
         for k, v in stats_tables(st).items():
             v.to_excel(xw, sheet_name=k, index=False)

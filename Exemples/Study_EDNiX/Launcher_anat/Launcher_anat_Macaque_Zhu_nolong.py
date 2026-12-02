@@ -36,7 +36,7 @@ list_to_keep   = []
 list_to_remove = []
 species    = 'Macaque'
 # is it a longitudinal study ?
-coregistration_longitudinal = False   # Supp Fig 15: cross-sectional arm of the longitudinal ablation (same data as BIDS_Zhu_Garin)
+coregistration_longitudinal = False   # Supp Fig 13: cross-sectional arm of the longitudinal ablation (same data as BIDS_Zhu_Garin)
 #do you want to use all the data or only the last one of each subject
 which_on  = 'max'                       # "all" or "max"
 

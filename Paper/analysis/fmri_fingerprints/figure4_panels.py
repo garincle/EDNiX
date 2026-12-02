@@ -69,14 +69,27 @@ def _grid(n, width_mm, big_mm, gap_mm=3.0, aspect=1.12):
     return best[1:]
 
 
+def _wrap_cells(n, ncols, block=2):
+    """Cells (row, col) of the small radars when the large radar fills the top-left block x block cells: reading
+    order, n radars + 1 cell for the legend. Returns (cells, nrows)."""
+    nrows = block
+    while nrows * ncols - block * block < n + 1:
+        nrows += 1
+    cells = [(i, j) for i in range(nrows) for j in range(ncols) if not (i < block and j < block)]
+    return cells[:n + 1], nrows
+
+
 def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_mask, out,
-                         width_mm=183, big_mm=80):
+                         width_mm=183, big_mm=80, wrap_cols=None):
     """Panel a. vecs: {label: group fingerprint}; dist_df: ff.dataset_distances (column
     r_consensus = r with the leave-one-species-out consensus).
     Left: common profile (black) with the interquartile range across species (grey band),
     region names on the spokes. Right: one small radar per dataset, ranked by r; the
     number of columns is the one whose grid height matches the large radar; the legend
-    fills the empty cells of the last row (or goes under the grid)."""
+    fills the empty cells of the last row (or goes under the grid).
+    wrap_cols (Clément 2026-12-02, larger dataset radars): a grid of wrap_cols equal cells over the full width; the
+    large radar fills the top-left 2 x 2 cells and the dataset radars wrap around it (side 0.78 cell: 28.5 mm with 5
+    columns at 183 mm, was 20 mm), legend in the cell after the last dataset."""
     rows = dist_df.dropna(subset=["r_consensus"]).sort_values("r_consensus", ascending=False)
     if rows.empty:
         return None
@@ -95,17 +108,27 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     rlim = (min(allv.min(), 0) - 0.3, allv.max() + 0.3)
 
     n = len(pairs)
-    ncols, nrows, cell = _grid(n, width_mm, big_mm)
-    step_y = cell * 1.12
-    H_mm = max(big_mm, nrows * step_y)
+    if wrap_cols:
+        ncols = int(wrap_cols)
+        cell = width_mm / ncols
+        step_y = cell
+        cells, nrows = _wrap_cells(n, ncols)
+        H_mm = nrows * step_y
+        lab_mm = 14.0
+        r_mm = 2 * cell - 2 * lab_mm
+        x_big, y0 = lab_mm, H_mm - 2 * step_y + (2 * step_y - r_mm) / 2
+    else:
+        ncols, nrows, cell = _grid(n, width_mm, big_mm)
+        step_y = cell * 1.12
+        H_mm = max(big_mm, nrows * step_y)
+        lab_mm = 15.0
+        r_mm = big_mm - 2 * lab_mm
+        x_big, y0 = lab_mm, (H_mm - big_mm) / 2 + lab_mm
     W, H = width_mm * MM, H_mm * MM
     with ff._print_size():
         fig = plt.figure(figsize=(W, H))
-        # large radar, square, centred vertically, with room for the spoke names
-        lab_mm = 15.0
-        r_mm = big_mm - 2 * lab_mm
-        y0 = (H_mm - big_mm) / 2 + lab_mm
-        bax = fig.add_axes([lab_mm / width_mm, y0 / H_mm, r_mm / width_mm, r_mm / H_mm],
+        # large radar, square, with room for the spoke names
+        bax = fig.add_axes([x_big / width_mm, y0 / H_mm, r_mm / width_mm, r_mm / H_mm],
                            projection="polar")
         theta = ff._spider_axes(bax, labels, rlim, excluded, show_labels=True, regions=regions)
         t, a = ff._close(theta, lo[order])
@@ -125,11 +148,11 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
                     zorder=5)
         bax.tick_params(axis="y", labelsize=4)
         # small radars, best r first
-        x0 = big_mm + 3.0
-        top = (H_mm - nrows * step_y) / 2
+        x0 = 0.0 if wrap_cols else big_mm + 3.0
+        top = 0.0 if wrap_cols else (H_mm - nrows * step_y) / 2
         for k, (r, v, c) in enumerate(pairs):
-            i, j = divmod(k, ncols)
-            side = cell * 0.80
+            i, j = cells[k] if wrap_cols else divmod(k, ncols)
+            side = cell * (0.78 if wrap_cols else 0.80)
             ax = fig.add_axes([(x0 + j * cell + (cell - side) / 2) / width_mm,
                                1 - (top + (i + 1) * step_y - 0.8) / H_mm,
                                side / width_mm, side / H_mm], projection="polar")
@@ -154,7 +177,11 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
                           label="leave-one-species-out consensus"),
                    Line2D([], [], color="0.4", lw=0.8, label="dataset (species colour)")]
         free = nrows * ncols - n
-        if free >= 1:
+        if wrap_cols:
+            i, j = cells[n]
+            fig.legend(handles=handles, loc="center left", ncol=1, fontsize=5, frameon=False,
+                       bbox_to_anchor=((j * cell + 1.0) / width_mm, 1 - (i + 0.5) * step_y / H_mm))
+        elif free >= 1:
             # in the empty cells of the last row
             j0 = n - (nrows - 1) * ncols
             fig.legend(handles=handles, loc="center left", ncol=1, fontsize=5, frameon=False,
@@ -167,34 +194,64 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     return out
 
 
-def _matrix_r(ax, cax, D, species_of_label, annotate=True):
-    """Dataset x dataset r = 1 - D, names above the matrix and on the left."""
+def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, frame=False, top_labels=True):
+    """Dataset x dataset r = 1 - D, names above the matrix and on the left.
+    diverging: colour scale centred on 0 (RdBu_r, +/- max |r|) -- for residuals, whose
+    sign is meaningful; otherwise viridis over [min, max] (raw profiles, all r > 0).
+    frame: black outline around every same-species block (2+ datasets).
+    top_labels=False (Clément 2026-12-02): names on the left only (the matrix is symmetric, columns in the order of
+    the rows), a thin strip in the species colour above every column instead, so that the lower edge of the matrix
+    can sit level with the x axis of the panel beside it."""
     labels = fsp._labels_sorted(list(D.index), species_of_label)
     M = 1.0 - D.loc[labels, labels].to_numpy(float)
     np.fill_diagonal(M, np.nan)
     n = len(labels)
-    lo, hi = np.nanmin(M), np.nanmax(M)
-    cmap = plt.get_cmap("viridis").with_extremes(bad="white")
+    if diverging:
+        hi = float(np.nanmax(np.abs(M)))
+        lo, cmap = -hi, plt.get_cmap("RdBu_r").with_extremes(bad="white")
+    else:
+        lo, hi = np.nanmin(M), np.nanmax(M)
+        cmap = plt.get_cmap("viridis").with_extremes(bad="white")
     im = ax.imshow(np.ma.masked_invalid(M), cmap=cmap, vmin=lo, vmax=hi, interpolation="none")
     if annotate:
         for i in range(n):
             for j in range(n):
                 if i != j and np.isfinite(M[i, j]):
-                    ax.text(j, i, f"{M[i, j]:.2f}".replace("0.", ".", 1), ha="center",
-                            va="center", fontsize=3.6,
-                            color="white" if M[i, j] < lo + 0.45 * (hi - lo) else "black")
+                    dark = (abs(M[i, j]) > 0.6 * hi) if diverging else (M[i, j] < lo + 0.45 * (hi - lo))
+                    txt = f"{M[i, j]:.2f}".replace("0.", ".", 1)
+                    ax.text(j, i, txt, ha="center", va="center", fontsize=3.6,
+                            color="white" if dark else "black")
     sp = [fsp._sp(l, species_of_label) for l in labels]
     for i in range(1, n):
         if sp[i] != sp[i - 1]:
             ax.axhline(i - 0.5, color="white", lw=0.8)
             ax.axvline(i - 0.5, color="white", lw=0.8)
-    ax.set_xticks(range(n))
+    if frame:
+        from matplotlib.patches import Rectangle
+        i = 0
+        while i < n:
+            j = i
+            while j + 1 < n and sp[j + 1] == sp[i]:
+                j += 1
+            if j > i:
+                ax.add_patch(Rectangle((i - 0.5, i - 0.5), j - i + 1, j - i + 1, fill=False,
+                                       ec="black", lw=0.9, zorder=5))
+            i = j + 1
     ax.set_yticks(range(n))
-    ax.xaxis.tick_top()
-    ax.set_xticklabels([fsp._lab(l) for l in labels], rotation=55, ha="left",
-                       rotation_mode="anchor", fontsize=4.8)
+    if top_labels:
+        ax.set_xticks(range(n))
+        ax.xaxis.tick_top()
+        ax.set_xticklabels([fsp._lab(l) for l in labels], rotation=55, ha="left",
+                           rotation_mode="anchor", fontsize=4.8)
+    else:
+        from matplotlib.patches import Rectangle
+        ax.set_xticks([])
+        for j_, s in enumerate(sp):
+            ax.add_patch(Rectangle((j_ - 0.5, -0.5 - 0.42), 1.0, 0.3, color=ps.species_color(s), lw=0,
+                                   clip_on=False))
     ax.set_yticklabels([fsp._lab(l) for l in labels], fontsize=4.8)
-    for t, s in zip(list(ax.get_xticklabels()) + list(ax.get_yticklabels()), sp + sp):
+    for t, s in zip(list(ax.get_xticklabels()) + list(ax.get_yticklabels()),
+                    (sp if top_labels else []) + sp):
         t.set_color(fsp._tcol(s))
     ax.tick_params(length=0, pad=1)
     for s_ in ax.spines.values():
@@ -203,107 +260,8 @@ def _matrix_r(ax, cax, D, species_of_label, annotate=True):
     cb.set_label("r", fontsize=5.5)
     cb.ax.tick_params(labelsize=5, length=1.5)
     cb.outline.set_linewidth(0.3)
+    return labels
 
 
-def fig4bc(pairs_by, stats, names, test, intra, D, species_of_label, out, width_mm=183,
-           height_mm=68):
-    """Panels b (two histograms) and c (similarity matrix) in one figure, the lower edge of
-    the matrix level with the x axes of b. Letter 'c' drawn here; 'b' is added by the
-    layout (paper_style.compose_images)."""
-    with fa.paper_style():
-        fig = plt.figure(figsize=(width_mm * MM, height_mm * MM))
-        bottom, top_b = 13.0, height_mm - 9.0                      # mm
-        hb = top_b - bottom
-        # matrix: square, same lower edge as b, its height = what is left under the names
-        names_mm = 17.0
-        # height 62 -> 68 mm (Clément 2026-10-29): matrix side 35 -> 41 mm
-        side = min(hb + 9.0 - names_mm + 3.0, 46.0)
-        mx = width_mm - side - 9.0
-        axes_b = []
-        left_b, gap, right_b = 10.0, 9.0, mx - 30.0
-        wb = (right_b - left_b - gap) / 2
-        for k in range(2):
-            axes_b.append(fig.add_axes([(left_b + k * (wb + gap)) / width_mm, bottom / height_mm,
-                                        wb / width_mm, hb / height_mm]))
-        for k, (ax, name) in enumerate(zip(axes_b, names)):
-            if stats.get(name) is None:
-                ax.axis("off")
-                continue
-            fa._draw_intra_inter_paper(ax, pairs_by[name], stats[name], test,
-                                       "all runs" if k == 0 else "selected", legend=False,
-                                       intra=intra)
-            if k:
-                ax.set_ylabel("")
-        h, l = axes_b[0].get_legend_handles_labels()
-        fig.legend(h, l, loc="upper left", ncol=2, frameon=False, fontsize=5.5,
-                   bbox_to_anchor=(left_b / width_mm, 1.0))
-        if D is not None:
-            ax_c = fig.add_axes([mx / width_mm, bottom / height_mm, side / width_mm,
-                                 side / height_mm])
-            cax = fig.add_axes([(mx + side + 1.5) / width_mm, bottom / height_mm,
-                                1.2 / width_mm, side / height_mm])
-            _matrix_r(ax_c, cax, D, species_of_label)
-            fig.canvas.draw()
-            r = fig.canvas.get_renderer()
-            ylab = ax_c.get_yticklabels()
-            x_c = min(t.get_window_extent(r).x0 for t in ylab) / fig.bbox.width if ylab else mx / width_mm
-            # top of the figure = top of the b+c image once cropped: level with letter b
-            fig.text(x_c - 1.5 / width_mm, 1.0, "c",
-                     fontsize=LETTER_PT, fontweight="bold", va="top", ha="right")
-        fa.save_paper(fig, out)
-    return out
-
-
-def fig4_validation_and_similarity(val, D, species_of_label, out, width_mm=191, height_mm=68):
-    """Panels b (noise removed), c (similarity matrix), d (species identity kept) and e
-    (phylogenetic gradient) in one figure; lower edges aligned. Clément, 2026-10-30: the matrix comes
-    before the two tests of what the selection does to species structure (it is what the text
-    discusses first). Letter 'b' is added by the layout; c, d, e are drawn here."""
-    from Paper.analysis.fmri_fingerprints import selection_validation as sv
-    fs = 5.5
-    with fa.paper_style():
-        fig = plt.figure(figsize=(width_mm * MM, height_mm * MM))
-        bottom, top = 13.0, height_mm - 9.0
-        hb = top - bottom
-        W, H = width_mm, height_mm
-        ax_sch = fig.add_axes([9.0 / W, (top - 3.0) / H, 30.0 / W, 6.0 / H])
-        ax_b = fig.add_axes([9.0 / W, bottom / H, 30.0 / W, (hb - 7.0) / H])
-        ax_d = fig.add_axes([123.0 / W, bottom / H, 22.0 / W, (hb - 7.0) / H])
-        ax_e = fig.add_axes([160.0 / W, bottom / H, 22.0 / W, (hb - 7.0) / H])
-        h = val["heldout"]
-        sv.draw_b_schematic(ax_sch, n=h["n_values"], fs=fs)
-        sv.draw_d(ax_b, val["levels"], h["p_classes"], h["n_draws"], fs=fs)
-        # Clément 2026-11-13 (V4 comments): species identity first (d), then the finer
-        # phylogenetic gradient (e), the order in which the Results discuss them.
-        sv.draw_species(ax_d, val["species"], fs=fs)
-        sv.draw_phylo(ax_e, val["species"], fs=fs)
-        for ax_, title in ((ax_d, "Species identity kept"), (ax_e, "Phylogenetic gradient")):
-            ax_.set_title(title, fontsize=fs + 0.5, fontweight="bold", pad=1.5, loc="left")
-        ax_c = None
-        if D is not None:
-            names_mm = 17.0
-            side = min(hb + 9.0 - names_mm + 3.0, 46.0)
-            mx = 62.0
-            ax_c = fig.add_axes([mx / W, bottom / H, side / W, side / H])
-            cax = fig.add_axes([(mx + side + 1.5) / W, bottom / H, 1.2 / W, side / H])
-            _matrix_r(ax_c, cax, D, species_of_label)
-        fig.canvas.draw()
-        rend = fig.canvas.get_renderer()
-        # letters c, d, e on the line of b (b is added by the layout at the top-left of the
-        # image, i.e. at the top of the tight bounding box, set here by the rotated names of
-        # the matrix): all four letters are on that line (Clément 2026-10-30)
-        xs = {}
-        for ax, letter in ((ax_d, "d"), (ax_e, "e")):
-            xs[letter] = ax.get_tightbbox(rend).x0 / fig.bbox.width - 0.3 / W
-        if ax_c is not None:
-            ylab = ax_c.get_yticklabels()
-            x_c = (min(t.get_window_extent(rend).x0 for t in ylab) / fig.bbox.width
-                   if ylab else mx / W)
-            xs["c"] = x_c - 0.3 / W
-        fig.canvas.draw()
-        y_top = fig.get_tightbbox(fig.canvas.get_renderer()).y1 / fig.get_figheight()
-        for letter, x in xs.items():
-            fig.text(x, y_top, letter, fontsize=LETTER_PT, fontweight="bold", va="top",
-                     ha="right")
-        fa.save_paper(fig, out)
-    return out
+# fig4bc / fig4_validation_and_similarity (selection vs random runs) archived 2026-11-29:
+# Paper/analysis/archive/fig4_exploration (git history of this file holds the code).

@@ -46,4 +46,6 @@ def test_draw_without_maps(tmp_path):
 
 
 def test_section_registered():
-    assert "supp16" in pst.SECTIONS and pst.FOLDER["supp16"] == "Supp_Fig_16"
+    # removed from the paper (2026-11-29), still runnable by name
+    assert "supp16" not in pst.SECTIONS and "supp16" in pst.RETIRED
+    assert pst.FOLDER["supp16"] == "Supp_Fig_16"

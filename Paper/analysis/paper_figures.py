@@ -9,23 +9,22 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
 
   figure1  atlas surfaces + hierarchy (sunburst)          library/figure1_surfaces.py, atlas_sunburst.py
   figure2  cortical morphometry, level 2                  library/morphometry_figure.py
-  figure3  longitudinal morphometry                       library/longitudinal.py
-  figure4  a common profile + datasets over their LOSO consensus, b selection vs random runs
-           (noise), c dataset similarity matrix in r, d phylogenetic gradient, e species identity
-           (selection_validation.py)
-           (fmri_fingerprints/figure4_panels.py)
+  figure3  longitudinal morphometry, association cortex   library/longitudinal.py
+  figure4  a common profile + datasets, b K_mult, c residual similarity, d sibling hits +
+           harmonisation (fig4_maps/paper_panels.py; a: fmri_fingerprints/figure4_panels.py)
   figure5  seed maps, selected vs excluded runs (5a)
   figure6  multimodal profile, Human / Macaque (former Figure XX) library/multimodal_figure.py
-  supp15   FDG profile similarity between subjects        library/multimodal_figure.py
-  supp8   longitudinal vs cross-sectional processing     library/longitudinal_ablation.py
+  supp15   FDG difference, every pair of datasets          library/multimodal_figure.py
+  fdg_pairs (retired) FDG profile similarity between subjects  library/multimodal_figure.py
   supp1-3  pipeline schematics (anat, fMRI, FDG-PET + CT)  library/schematic_*.py
   supp4    acquisition parameters (<= 4, all datasets)    library/acquisition_table.py
   supp5/6  anatomical / functional QC                     library/qc_figures.py
-  supp9    human association vs primary                   library/human_assoc_primary.py
+  supp8    Fig. 3 with primary cortex (both species)  library/longitudinal.py
+  supp9   Fig. 3 region by region (trajectories, annual change, leave-one-region-out)  library/longitudinal_regions.py
   supp10    a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5)
   supp13    a selection scores (F3), b r with the criterion by arousal state (6c)
-  supp12   proximity rows (F16b)
-  supp11    a selection vs variability levels (F20), b raw species gap (selected vs random)
+  supp12   a proximity rows (F16b), b raw similarity
+  supp11    selection vs variability levels (F20)
   supp14   a SD of run r with the kept map (F9), b QC vs that r (F10)
   supp16   awake vs anaesthetised: state maps, fingerprints, profile similarity
            (fmri_fingerprints/state_maps_figure.py; maps: Paper/run_selection/state_group_maps.py)
@@ -99,26 +98,31 @@ def figure3(res, inp, paper_dir=None):
                            name=os.path.basename(base))
 
 
+FIG4_LETTER_DX = (3.0, 1.5)          # letters a-e moved right and up (mm), Clément 2026-11-30
+FIG4_A_COLS = 5                      # a: dataset radars wrap around the large one, 5 cells per row (Clément 2026-12-02,
+#                                      larger fingerprints; None = former layout, grid on the right of the large radar)
+
+
 def figure4(res, inp, paper_dir=None):
-    """a common profile + every dataset over its LOSO consensus; b+c in one panel image
-    (b histograms, c similarity matrix in r, its lower edge level with b's x axis)."""
-    from Paper.analysis.fmri_fingerprints import figure4_panels as f4
-    c, d = inp.fmri(), res["draw"]
-    sol = c["species_of_label"]
-    pa, pbc = (_panel("figure4", n, paper_dir) for n in
-               ("a_common_profile_and_datasets", "be_selection_validation_and_similarity"))
-    if not c["matrix_mode"] and len(c["dist_all"]) >= 3:
-        _try("4a", f4.fig4a_common_profile, c["vecs_all"], c["dist_all"], sol, c["common"],
-             c["order"], c["region_mask"], pa)
-    # Clément 2026-10-30: b-d = what the selection buys (selection_validation.py), the
-    # former b histograms are no longer drawn; the similarity matrix is now c (before d, e).
-    _try("4b-e", f4.fig4_validation_and_similarity, d["validation"], c["D"], sol, pbc)
+    """a common profile + every dataset over its LOSO consensus (all-runs 3D maps); b phylogenetic signal and
+    c residual similarity (one figure: bottom of c level with the x axis of b); d held-out split-half test of the
+    selection; e harmonisation (amplitude ratio)."""
+    from Paper.analysis.fig4_maps import figures as ff4
+    from Paper.analysis.fig4_maps import paper_panels as pp4
+    f = res["draw"]
+    ctx, ph, pr = f["ctx"], f["ph"], f["pr"]
+    pa, pbc, pd_, pe = (_panel("figure4", n, paper_dir) for n in
+                        ("a_common_profile_and_datasets", "bc_phylogenetic_signal_and_similarity",
+                         "d_heldout_split_half", "e_amplitude_harmonisation"))
+    _try("4a", ff4.fig4b, ctx, pr, pa, wrap_cols=FIG4_A_COLS)
+    _try("4bc", pp4.panel_bc, ph, ctx, pr, pbc)
+    _try("4d", pp4.panel_d, f["ho"], pd_)
+    _try("4e", pp4.panel_e, f["am"], pe)
     base = pst.out_base("figure4", paper_dir)
-    # Clément 2026-10-28: a moved right and down, b right (same x as a); c level with b.
-    # The letters sit in the 3 mm gutter and the saved figure is cropped tight, so dx
-    # beyond 3 mm is what moves a letter right of the panel edge (here by 4 mm).
-    ps.compose_images([_png(pa), _png(pbc)], base, layout=[[0], [1]], letters="ab",
-                      letter_offsets_mm=[(7.0, -4.0), (4.0, 0.0)])
+    # b and c carry their letters (drawn in panel_bc); the blank keeps d and e at their letters
+    ps.compose_images([_png(pa), _png(pbc), _png(pd_), _png(pe)], base,
+                      layout=[[0], [1], [2, 3]], letters="a de",
+                      letter_offsets_mm=[FIG4_LETTER_DX] * 4)
     return base
 
 
@@ -173,9 +177,16 @@ def supp6(res, inp, paper_dir=None):
     return qf.plot_supp5(res["draw"]["df"], pst.out_base("supp6", paper_dir))
 
 
+def supp8(res, inp, paper_dir=None):
+    from Paper.analysis.library import longitudinal as lg
+    base = pst.out_base("supp8", paper_dir)
+    return lg.draw_figure3(res["draw"]["stats"], os.path.dirname(base),
+                           name=os.path.basename(base))
+
+
 def supp9(res, inp, paper_dir=None):
-    from Paper.analysis.library import human_assoc_primary as hap
-    return hap.draw_supp6(res["draw"]["stats"], pst.out_base("supp9", paper_dir))
+    from Paper.analysis.library import longitudinal_regions as lr
+    return lr.draw_regions(res["draw"]["stats"], pst.out_base("supp9", paper_dir))
 
 
 def supp10(res, inp, paper_dir=None):
@@ -210,28 +221,26 @@ def supp13(res, inp, paper_dir=None):
 
 def supp12(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
-    c = inp.fmri()
-    p = _panel("supp12", "F16b_proximity_rows", paper_dir)
-    if c["D"] is not None:
-        _try("S9", fsp.f16b_proximity_rows, c["D"], c["dist_all"], c["species_of_label"],
-             c["sibling"], p)
+    from Paper.analysis.fig4_maps import paper_panels as pp4
+    c, f = inp.fmri(), inp.fig4()
+    pr = f["pr"]
+    pa, pb = (_panel("supp12", n, paper_dir) for n in ("a_proximity_rows", "b_raw_similarity"))
+    _try("S12a", fsp.f16b_proximity_rows, pr["D"], pr["dist"], c["species_of_label"],
+         res["draw"]["sibling"], pa, show_p=False)
+    _try("S12b", pp4.supp12_matrix, f["ctx"], pr, pb)
     base = pst.out_base("supp12", paper_dir)
-    ps.compose_images([_png(p)], base, letters=" ")
+    ps.compose_images([_png(pa), _png(pb)], base, layout=[[0, 1]], letters="ab")
     return base
 
 
 def supp11(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
     c, d = inp.fmri(), res["draw"]
-    from Paper.analysis.fmri_fingerprints import selection_validation as sv
     p = _panel("supp11", "F20_variability_levels", paper_dir)
-    pb = _panel("supp11", "b_species_gap_raw", paper_dir)
     if d and not d["vt"].empty:
-        _try("S11a", fsp.f20_variability_levels, d["vt"], d["vdraws"], c["species_of_label"], p)
-    if d and d.get("species", {}).get("raw"):
-        _try("S11b", sv.plot_species_raw, d["species"], pb)
+        _try("S13", fsp.f20_variability_levels, d["vt"], d["vdraws"], c["species_of_label"], p)
     base = pst.out_base("supp11", paper_dir)
-    ps.compose_images([_png(p), _png(pb)], base, layout=[[0, 1]])
+    ps.compose_images([_png(p)], base, letters=" ")
     return base
 
 
@@ -251,7 +260,12 @@ def supp14(res, inp, paper_dir=None):
 
 def supp15(res, inp, paper_dir=None):
     from Paper.analysis.library import multimodal_figure as mmf
-    return mmf.draw_supp_pairs(res["draw"]["pet"], pst.out_base("supp15", paper_dir))
+    return mmf.draw_supp_pair_differences(res["draw"]["pairs"], pst.out_base("supp15", paper_dir))
+
+
+def fdg_pairs(res, inp, paper_dir=None):
+    from Paper.analysis.library import multimodal_figure as mmf
+    return mmf.draw_supp_pairs(res["draw"]["pet"], pst.out_base("fdg_pairs", paper_dir))
 
 
 def supp17(res, inp, paper_dir=None):
@@ -272,11 +286,6 @@ def supp16(res, inp, paper_dir=None):
                     pst.out_base("supp16", paper_dir), pct=res["draw"]["pct"])
 
 
-def supp8(res, inp, paper_dir=None):
-    from Paper.analysis.library import longitudinal_ablation as la
-    return la.draw_supp15(res["draw"]["stats"], pst.out_base("supp8", paper_dir))
-
-
 def stable1(res, inp, paper_dir=None):
     from Paper.analysis.library import acquisition_table as acq
     return acq.plot_table(res["draw"]["summary"], pst.out_base("stable1", paper_dir))
@@ -285,7 +294,7 @@ def stable1(res, inp, paper_dir=None):
 def run(results, inputs, paper_dir=None):
     """Draw every figure of `results` (output of paper_stats.run)."""
     out = {}
-    for s in pst.SECTIONS:
+    for s in pst.SECTIONS + pst.RETIRED:
         if s not in results:
             continue
         print(f"\n{'=' * 70}\n  figure: {pst.FOLDER[s]}\n{'=' * 70}")

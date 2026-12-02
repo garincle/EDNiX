@@ -37,7 +37,7 @@ list_to_remove = []
 
 species    = 'Human'
 # is it a longitudinal study ?
-coregistration_longitudinal = False   # Supp Fig 15: cross-sectional arm of the longitudinal ablation (same data as BIDS_Park)
+coregistration_longitudinal = False   # Supp Fig 13: cross-sectional arm of the longitudinal ablation (same data as BIDS_Park)
 # create  a study template
 creat_study_template  = False
 #do you want to use all the data or only the last one of each subject
