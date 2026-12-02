@@ -7,7 +7,7 @@ from Tools import check_nii
 def run(ID, Session, data_path, max_ses,type_norm,ref_suffix,coregistration_longitudinal,bids_dir, mask_suffix,
         creat_study_template,stdy_template,stdy_template_mask,BASE_SS,BASE_mask,Skip_step,listTimage,list_transfo,
         brain_skullstrip_2,check_visualy_final_mask, MNIBcorrect_indiv,sing_afni, sing_fsl, sing_fs, sing_itk,
-        sing_synstrip,sing_wb,preftool,reference,masking_img,Unetpath):
+        sing_synstrip,sing_wb,preftool,reference,masking_img,Unetpath, anat_ref_path=None):
 
     nl = '####################### work on subject: ' + str(ID) + ' Session ' + str(Session) + ' BLOCK 2 ###############################'
     run_cmd.printcolor(nl, 'HEADER')
@@ -70,7 +70,7 @@ def run(ID, Session, data_path, max_ses,type_norm,ref_suffix,coregistration_long
                                                              brain_skullstrip_2, masks_dir, BASE_SS_coregistr,
                                                              BASE_SS_mask, check_visualy_final_mask,
                                                              bids_dir, MNIBcorrect_indiv, sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip, Unetpath,
-                                                             Skip_step, diary_file, preftool)
+                                                             Skip_step, diary_file, preftool, anat_ref_path=anat_ref_path)
 
     if 'itk_2' in Skip_step:
         run_cmd.msg('INFO: skip step itk_2', diary_file, 'OKGREEN')
@@ -107,7 +107,7 @@ def run(ID, Session, data_path, max_ses,type_norm,ref_suffix,coregistration_long
                 BASE_SS_mask, check_visualy_final_mask,
                 bids_dir, MNIBcorrect_indiv, sing_afni, sing_fsl,
                 sing_fs, sing_itk, sing_synstrip, Unetpath,
-                Skip_step, diary_file, preftool)
+                Skip_step, diary_file, preftool, anat_ref_path=anat_ref_path)
 
     print(sourcename)
     ###### co-registration of each indiv template to the selected template (sty, atlas)

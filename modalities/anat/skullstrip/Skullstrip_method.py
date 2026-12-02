@@ -24,6 +24,7 @@ from modalities.anat.skullstrip import qwarpmask, betmask, Unetmask, sammbamask,
 from modalities.anat.skullstrip import noSstrip
 from modalities.anat.skullstrip import manualmask
 from modalities.anat.skullstrip import sstripmask
+from modalities.anat.skullstrip import intrabidsmask
 from Tools import check_nii
 ############################################
 ### a revoir le naming avec logique !!!! ###
@@ -47,7 +48,7 @@ SSmethodslist= ['3dSkullStrip','3dSkullStrip_noDilate','3dSkullStrip_macaque','3
 
 def Skullstrip_method(brain_skullstrip, end_maskname, input_for_msk,output_for_mask,masking_img, dir_prepro,masks_dir,
                       BASE_SS_coregistr, BASE_SS_mask,type_of_transform, ID, aff_metric_ants, check_visualy_final_mask,
-                      sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip,Unetpath,diary_file,preftool):
+                      sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip,Unetpath,diary_file,preftool, anat_ref_path=None):
 
 
     nl = 'Run anat.Skullstrip_method.Skullstrip_method'
@@ -386,6 +387,13 @@ def Skullstrip_method(brain_skullstrip, end_maskname, input_for_msk,output_for_m
         elif brain_skullstrip =='Custum_QWARPT2_dil':
             qwarpmask.run(input_for_msk, output_for_mask, dir_prepro, masks_dir, masking_img, BASE_SS_coregistr, BASE_SS_mask,
                           ' -lpa', 3, ' -fill_holes -dilate_input 2', sing_afni, diary_file)
+
+        elif brain_skullstrip == 'IntraBIDS' or brain_skullstrip.startswith('IntraBIDS_'):
+            # registration to the reference session of the BIDS (anat_ref_path), no template:
+            # step 1 rigid + large dilation, step 2 affine + SyN (see intrabidsmask.py)
+            intrabidsmask.run(brain_skullstrip, input_for_msk, output_for_mask, end_maskname, dir_prepro, masks_dir,
+                              ID, anat_ref_path, masking_img, type_of_transform, aff_metric_ants, Unetpath,
+                              sing_afni, diary_file)
 
         elif brain_skullstrip == 'NoSkullStrip':
             noSstrip.run(input_for_msk, output_for_mask, sing_afni, diary_file)
