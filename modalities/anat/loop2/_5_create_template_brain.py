@@ -21,7 +21,7 @@ from modalities.fMRI._1_fMRI_preTTT_in_fMRIspace import _adaptive_n4_correction
 def create_indiv_template_brain(dir_prepro, list_transfo, ID, Session, listTimage, volumes_dir,
                                 masking_img, brain_skullstrip_2,masks_dir, BASE_SS_coregistr, BASE_SS_mask,
                                 check_visualy_final_mask,bids_dir,MNIBcorrect_indiv,sing_afni,sing_fsl,sing_fs, sing_itk,
-                                sing_synstrip,Unetpath, Skip_step, diary_file,preftool):
+                                sing_synstrip,Unetpath, Skip_step, diary_file,preftool, anat_ref_path=None):
 
     nl = 'Run anat._5_create_template_brain.create_indiv_template_brain'
     run_cmd.msg(nl, diary_file,'HEADER')
@@ -50,7 +50,7 @@ def create_indiv_template_brain(dir_prepro, list_transfo, ID, Session, listTimag
                                                                    check_visualy_final_mask,
                                                                    sing_afni, sing_fsl, sing_fs, sing_itk,
                                                                    sing_synstrip, Unetpath,
-                                                                   diary_file, preftool)
+                                                                   diary_file, preftool, anat_ref_path=anat_ref_path)
 
     nl = 'Run anat._5_create_template_brain.create_indiv_template_brain (section after skulls stripping)'
     run_cmd.msg(nl, diary_file,'HEADER')

@@ -26,7 +26,7 @@ from modalities.anat import _loop1
 from modalities.anat import _loop2
 from modalities.anat import _loop3
 from modalities.anat import set_launcher
-from modalities.anat.studytemplate import studytemplate
+from modalities.anat.studytemplate import studytemplate, existing_template
 
 def _anat_stages():
     """stages to run, from EDNIX_ANAT_STAGES (comma list among loop1,create,loop2,use,loop3); unset = all"""
@@ -44,6 +44,16 @@ def _anat_ref(bids_dir, default):
         return default
     rid, rses = ref.split('|')
     return [rid, rses, opj(bids_dir, 'sub-' + rid, 'ses-' + rses)]
+
+
+def _acpc_subject_refs(all_ID, all_Session, all_data_path):
+    """{ID: [ID, Session, data_path]} of the first session of each subject in the launcher list (the processing order
+    of loop1, so it is done before the other sessions of the subject; run_all workers keep all the sessions of a
+    subject together). Used only by Align_img_to_template='IntraBIDS'."""
+    refs = {}
+    for ID, Session, data_path in zip(all_ID, all_Session, all_data_path):
+        refs.setdefault(str(ID), [ID, Session, data_path])
+    return refs
 
 
 def _loop1_items(anat_stages, items):
@@ -68,7 +78,8 @@ def preprocess_anat(Skip_step,
                      list_transfo, Align_img_to_template, MNIBcorrect_indiv,
                      fMRImasks, reference='EDNiX', do_fMRImasks=True, atlas_followers=[[], [], [], []], addatlas='',
                      transfo_message='do_as_I_said', force_myelin_same_space=False,
-                     check_visualy_final_mask=False, check_visualy_each_img=False, overwrite_option=True, preftool='ITK', doBALSAspace=False):
+                     check_visualy_final_mask=False, check_visualy_each_img=False, overwrite_option=True, preftool='ITK', doBALSAspace=False,
+                     stytemplate_existing='backup'):
 
     """
     Preprocess anatomical MRI data for BIDS-compliant studies, supporting human and non-human datasets.
@@ -118,8 +129,14 @@ def preprocess_anat(Skip_step,
     :type template_skullstrip: str
     :param list_transfo: Parameters for rigid and nonlinear transformations
     :type list_transfo: dict
-    :param Align_img_to_template: Coregistration tool/method
+    :param Align_img_to_template: acpc rigid alignment of loop1: 'Ants' (on the template, default), 'No' (none) or
+        'IntraBIDS' (the BIDS reference session on the template with a similarity whose scale is removed; every other
+        session with the registration of the IntraBIDS skull strip on that reference, composed with its acpc)
     :type Align_img_to_template: str
+    :param stytemplate_existing: what to do with an existing bids_dir/sty_template when the study template is rebuilt:
+        'backup' (default: renamed sty_template_old_<date>) or 'delete' (deleted); no question asked, so it works
+        the same with nohup / run_all_ednix
+    :type stytemplate_existing: str
     :param MNIBcorrect_indiv: Bias field correction method ('N4', 'N3', or '')
     :type MNIBcorrect_indiv: str
     :param fMRImasks: Type of fMRI masks to generate ('aseg' or 'custom')
@@ -208,21 +225,31 @@ def preprocess_anat(Skip_step,
     anat_stages = _anat_stages()
     print('[EDNiX] anat stages: ' + ','.join(sorted(anat_stages)))
 
+    # a study template that is going to be rebuilt: never mix it with the files of a previous version
+    # stytemplate_existing: 'backup' (default, renamed sty_template_old_<date>) or 'delete'; no question asked
+    if creat_study_template == True and 'create' in anat_stages and 3 not in Skip_step:
+        existing_template.check(study_template_atlas_folder, stytemplate_existing)
+
+    # Align_img_to_template='IntraBIDS': first session of each subject in the list = its acpc reference
+    acpc_subject_refs = _acpc_subject_refs(all_ID, all_Session, all_data_path)
+
     for ID, Session, data_path, in _loop1_items(anat_stages, zip(all_ID, all_Session, all_data_path)):
         ### warning change data_path
         _loop1.run(ID, Session, data_path, data_path,BIDStype, listTimage,otheranat, listTimage_orig, type_norm, orientation,IgotbothT1T2, force_myelin_same_space,
                    Align_img_to_template, list_transfo,masking_img,brain_skullstrip_1, anat_ref_path,
                    BASE_SS_coregistr, BASE_SS_mask, BASE_SS,check_visualy_each_img,check_visualy_final_mask, overwrite,
-                   bids_dir,Skip_step,MNIBcorrect_indiv, animalPosition, humanPosition,sing_afni, sing_fsl, sing_fs, sing_itk, sing_wb,sing_synstrip, Unetpath,preftool)
+                   bids_dir,Skip_step,MNIBcorrect_indiv, animalPosition, humanPosition,sing_afni, sing_fsl, sing_fs, sing_itk, sing_wb,sing_synstrip, Unetpath,preftool,
+                   acpc_subject_ref=acpc_subject_refs[str(ID)])
 
     ####will creat problems???
     if _stage_items('create', anat_stages, [creat_study_template == True]) == [True]:
         # break (contains steps 3 and 4: make study template and skull stripping of that template)
 
-        studytemplate.create(study_template_atlas_folder,Skip_step,which_on, all_ID_max, all_Session_max,
-                             all_data_path_max, all_ID,all_Session, all_data_path,type_norm,BASE_SS_coregistr, BASE_SS_mask,
-                             list_transfo, template_skullstrip,preftool,check_visualy_final_mask,
-                             sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip,reference, Unetpath, BALSAname)
+        studytemplate.create(study_template_atlas_folder, Skip_step, which_on, all_ID_max, all_Session_max,
+                             all_data_path_max, all_ID, all_Session, all_data_path, type_norm,
+                             BASE_SS_coregistr, BASE_SS_mask, list_transfo, template_skullstrip, preftool,
+                             check_visualy_final_mask, sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip,
+                             reference=reference, BALSAname=BALSAname, Unetpath=Unetpath)
 
 
     # second loop (adapt to the longitudinal co-registration and study template
@@ -238,7 +265,8 @@ def preprocess_anat(Skip_step,
 
         _loop2.run(ID, Session, data_path, max_ses,type_norm,ref_suffix,coregistration_longitudinal,bids_dir, mask_suffix,
         creat_study_template,stdy_template,stdy_template_mask,BASE_SS,BASE_mask,Skip_step,listTimage,list_transfo,
-        brain_skullstrip_2,check_visualy_final_mask,MNIBcorrect_indiv, sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip,preftool,sing_wb,reference,masking_img,Unetpath)
+        brain_skullstrip_2,check_visualy_final_mask,MNIBcorrect_indiv, sing_afni, sing_fsl, sing_fs, sing_itk, sing_synstrip,preftool,sing_wb,reference,masking_img,Unetpath,
+        anat_ref_path=anat_ref_path)
 
 
     if _stage_items('use', anat_stages, [creat_study_template == True]) == [True]:
