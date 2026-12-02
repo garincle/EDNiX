@@ -1,4 +1,4 @@
-"""Supp. Fig. 8 (library/longitudinal_ablation.py) on synthetic longitudinal data."""
+"""Former Supp. Fig. 8 (library/longitudinal_ablation.py, no longer in the paper) on synthetic longitudinal data."""
 import numpy as np
 import pandas as pd
 import pytest

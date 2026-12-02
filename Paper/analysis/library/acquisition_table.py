@@ -371,7 +371,7 @@ def plot_table(s, out_base, width_mm=183):
     if s is None or s.empty:
         return None
     parts = [(s[s.modality == "fMRI"], FUNC_COLS,
-              "Resting-state fMRI (Figs 4-5, Supplementary Figs 4, 6, 8-12)"),
+              "Resting-state fMRI (Figs 4-5, Supplementary Figs 4, 6, 8-10)"),
              (s[s.modality == "anat"], ANAT_COLS,
               "Anatomical MRI (Figs 2-3, Supplementary Figs 5, 7)")]
     parts = [p for p in parts if len(p[0])]

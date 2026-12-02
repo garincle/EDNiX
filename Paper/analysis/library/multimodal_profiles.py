@@ -52,7 +52,8 @@ MODALITY_LABEL = {'morphometry': 'volume (% brain)', 'FC': 'connectivity strengt
                   'metabolism': 'glucose metabolism (bratio)'}
 # Okabe-Ito blue / green + a purple: none close to the Human orange or the Macaque magenta (Fig 6)
 MODALITY_LINESTYLE = {'morphometry': '-', 'FC': (0, (4, 1.5)), 'pos': '-', 'neg': (0, (4, 1.5)), 'Q80': '-', 'Q20': (0, (4, 1.5)), 'metabolism': (0, (1, 1.2))}
-MODALITY_COLORS = {'morphometry': '#0072B2', 'FC': '#009E73', 'pos': '#009E73', 'neg': '#E69F00', 'Q80': '#009E73', 'Q20': '#7FCBB5', 'metabolism': '#6A3D9A'}
+MODALITY_COLORS = {'morphometry': '#0072B2', 'FC': '#009E73', 'pos': '#009E73', 'neg': '#E69F00', 'Q80': '#009E73', 'Q20': '#7FCBB5', 'metabolism': '#E69F00'}
+# metabolism amber since 2026-12-02 (was purple #6A3D9A = too close to the new Macaque purple of paper_style)
 
 
 def region_key(name):
@@ -526,10 +527,34 @@ def radar_name(region, width=14):
     return '\n'.join(textwrap.wrap(RADAR_NAMES.get(region, region.replace('_', ' ')), width)) or region
 
 
-def draw_radar(ax, mods, regions, title, color_title='black', fontsize=7, rlim=None, width=14):
+# Abbreviated spoke names, the same as the radars of Figure 4 (fmri_fingerprints.fingerprints.REGION_SHORT, keys in
+# lower case), for radars drawn small (Figure 6 g, Clément 2026-12-02: full names overlapped). Regions absent from
+# Figure 4 get their own short name here.
+RADAR_SHORT_EXTRA = {
+    'ventral_areas_of_the_temporal_lobe_(vent_temp)': 'Ventral temp.',
+    'posterior_medial_cortex_(pmc)': 'PMC',
+    'hypothalamus': 'Hypothal.',
+    # level-3 names of Atlas_nomenclature (same regions, short spelling)
+    'pfc': 'PFC', 'ofc': 'OFC', 'motor_premotor': 'Motor', 'somatosensory_cx': 'Somatosensory',
+    'post_parietal_cx': 'Post. parietal', 'pmc': 'PMC', 'striate_cx': 'V1', 'extra_striate_cx': 'Extrastriate',
+    'auditory_cx': 'Auditory', 'mipt': 'MT/IT/TP', 'vent_temporal': 'Ventral temp.', 'insula': 'Insula',
+    'olfactory_cx': 'Olfactory', 'hippocampal_form': 'Hippocampus', 'periarchicortex_l3': 'Periarchicortex',
+}
+
+
+def radar_short(region, width=14):
+    """Short spoke name ('Prefrontal_cortex_(PFC)' -> 'PFC', 'Visual_striate_cortex' -> 'V1'), as in Figure 4;
+    unknown regions: radar_name."""
+    from Paper.analysis.fmri_fingerprints.fingerprints import REGION_SHORT
+    key = str(region).lower().strip()
+    hit = REGION_SHORT.get(key) or RADAR_SHORT_EXTRA.get(key)
+    return hit if hit else radar_name(region, width)
+
+
+def draw_radar(ax, mods, regions, title, color_title='black', fontsize=7, rlim=None, width=14, namer=None):
     """One species: one closed line per modality (mean within-subject z across subjects +- SEM band) on radial
     axes = regions (atlas order, first region at the top, counter-clockwise, lobe ring: PIRP.setup_radar); region
-    names wrapped every `width` characters."""
+    names wrapped every `width` characters. namer(region, width) -> spoke name (default radar_name)."""
     n = len(regions)
     if rlim is None:
         v = [np.abs(mods[m].reindex(columns=regions).mean().values) for m in MODALITIES if m in mods]
@@ -546,14 +571,14 @@ def draw_radar(ax, mods, regions, title, color_title='black', fontsize=7, rlim=N
         ax.plot(angc, np.r_[m, m[:1]], color=c, lw=1.4, ls=MODALITY_LINESTYLE[mod], label=f'{mod} (n={len(w)})')
         ax.fill_between(angc, np.r_[m - s, m[:1] - s[:1]], np.r_[m + s, m[:1] + s[:1]], color=c, alpha=0.2, lw=0)
     ax.plot(np.linspace(0, 2 * np.pi, 200), np.zeros(200), 'k--', lw=0.6)
-    labels = [radar_name(r, width) for r in regions]
+    labels = [(namer or radar_name)(r, width) for r in regions]
     PIRP.radar_labels(ax, ang, labels, fontsize=fontsize)
     ax.tick_params(axis='y', labelsize=fontsize - 1)
     top = labels[0].count('\n') + 1 if labels else 0           # lines of the name at the top, above the circle
     ax.set_title(title, fontsize=fontsize + 2, color=color_title, fontweight='bold', pad=4 + 1.25 * fontsize * top)
 
 
-def draw_radar_overlay(ax, prof, species, regions, colors, fontsize=6, rlim=None, width=18):
+def draw_radar_overlay(ax, prof, species, regions, colors, fontsize=6, rlim=None, width=18, namer=None):
     """All species on ONE radar (regions = axes, atlas order, first at the top, counter-clockwise, lobe ring):
     colour = species, line style = modality (volume solid, connectivity dashed, metabolism dotted); thin line =
     mean within-subject z across subjects."""
@@ -572,7 +597,7 @@ def draw_radar_overlay(ax, prof, species, regions, colors, fontsize=6, rlim=None
                 ax.plot(angc, np.r_[m, m[:1]], color=colors.get(sp, 'black'), lw=1.1,
                         ls=MODALITY_LINESTYLE[mod], label=f'{sp} {mod}')
     ax.plot(np.linspace(0, 2 * np.pi, 200), np.zeros(200), color='0.3', ls='-', lw=0.4)
-    labels = [radar_name(r, width) for r in regions]
+    labels = [(namer or radar_name)(r, width) for r in regions]
     PIRP.radar_labels(ax, ang, labels, fontsize=fontsize)
     ax.tick_params(axis='y', labelsize=fontsize - 1)
     return rlim

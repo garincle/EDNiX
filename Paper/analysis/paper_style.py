@@ -40,12 +40,15 @@ PHYLO_ORDER = ["Mouse", "Rat", "Mouselemur", "Bat", "Marmoset",
                "Macaque", "Human", "Dog", "Cat", "Pig"]
 
 SPECIES_COLORS = {
-    # Clément 2026-10-27: more contrast between species. Minimum CIEDE2000 distance
-    # between the 7 species of the paper = 26.6 (Marmoset-Human); it was 12.4
-    # (Marmoset-Macaque) with the former palette, Mouse-Rat 19.4, Macaque-Human 27.3.
-    "Mouse": "#1F4E9C", "Rat": "#56B4E9", "Bat": "#66A61E",
-    "Mouselemur": "#1B9E77", "Marmoset": "#E6AB02", "Macaque": "#E7298A",
-    "Human": "#D95F02", "Dog": "#5D4037", "Cat": "#C0392B", "Pig": "#666666",
+    # Clément 2026-12-02: more contrast again (species hard to tell apart, Fig. 6 above all).
+    # Human vermilion / Macaque purple (warm vs cool) instead of orange / pink. Minimum CAM02-UCS
+    # distance between the 7 paper species: normal vision 30.0 (was 25.3), deuteranopia 19.8
+    # (was 3.7: Mouselemur = Macaque), protanopia 19.1 (was 12.4); Human-Macaque 38.2 (was 31.9).
+    # History: 2026-10-27 palette Mouse #1F4E9C, Rat #56B4E9, Mouselemur #1B9E77, Marmoset
+    # #E6AB02, Macaque #E7298A, Human #D95F02, Dog #5D4037.
+    "Mouse": "#0B2A7A", "Rat": "#5BABF2", "Bat": "#66A61E",
+    "Mouselemur": "#20A287", "Marmoset": "#F4B510", "Macaque": "#9B4AA8",
+    "Human": "#D24428", "Dog": "#553D32", "Cat": "#C0392B", "Pig": "#666666",
 }
 
 # ── datasets: (species, BIDS folder, label used by the Fig 5 pipeline) ───────

@@ -567,7 +567,7 @@ for atlas_level, plot_regions, fig_dir_, morph_dir_, combo_dir_ in zip(atlas_lev
                                                                            morph_dir_l, combo_dir_l):
     # MAD-based: outlier = |value - median| / (1.4826 * MAD) > 2.5
     # One rate per region per species, aggregated across species for the paper sentence.
-    # ── Regional outlier rates (Supplementary Fig. 7-9)
+    # ── Regional outlier rates (Supplementary Fig. 7-8)
     # MAD-based: outlier = |value - median| / (1.4826 * MAD) > 2.5
     # One rate per region per species, aggregated across species for the paper sentence.
     outlier_rows = []
