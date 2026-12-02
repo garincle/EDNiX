@@ -28,6 +28,7 @@ from modalities.fMRI import _7_post_TTT, _11_Seed_base_many_regionsatlas, _5_ana
 from modalities.fMRI import _9_coregistration_to_template_space, _10_Correl_matrix, _12_fMRI_QC, _14_fMRI_QC_matrix, _100_Data_Clean, \
     itk_2
 from modalities.fMRI.extract_filename import extract_filename
+from modalities.fMRI import fd_censor
 
 EES_MIN, EES_MAX = 5e-5, 5e-3     # s: effective echo spacing of an EPI (50 us - 5 ms)
 TRT_MIN, TRT_MAX = 2e-3, 0.3       # s: total readout time of an EPI (2 - 300 ms)
@@ -240,6 +241,39 @@ def post_treatment_dirs(rank, method, dir_prepro_orig_postprocessed, dir_prepro_
             dir_prepro_template_postprocessed + tag, 'Stats' + tag, 'QC' + tag)
 
 
+def _drop_censored_runs(list_RS, RS, dir_prepro_raw_process, TR_val, run_max_censored, run_min_minutes,
+                        diary_file, diary_WARNING):
+    """
+    Runs kept for steps 7-11 and 13: the runs whose censoring (FD file of step 1) leaves too little data
+    are dropped (fd_censor.run_exclusion). The decision is written in the FD json of the run (read by the
+    QC of step 12 and the QC report). Returns (list_RS, RS, nb_run) of the kept runs.
+    """
+    keep_list, keep_rs = [], []
+    for path, name in zip(list_RS, RS):
+        root = extract_filename(name)
+        fd_json = opj(dir_prepro_raw_process, root + '_space-func_desc-fd.json')
+        fd_1d = opj(dir_prepro_raw_process, root + '_space-func_desc-fd.1D')
+        _, info = fd_censor.read_fd_files(fd_1d, fd_json)
+        if info is None:
+            keep_list.append(path)
+            keep_rs.append(name)
+            continue
+        excluded, reason = fd_censor.run_exclusion(info, info.get('tr_s') or TR_val,
+                                                   run_max_censored, run_min_minutes)
+        if info.get('run_excluded') != excluded or info.get('exclusion_reason', '') != reason:
+            info.update(run_excluded=bool(excluded), exclusion_reason=reason)
+            with open(fd_json, 'w') as fh:
+                json.dump(info, fh, indent=2)
+        if excluded:
+            nl = f'WARNING: run {root} left out of steps 7-11 and 13: {reason} (FD censoring of step 1).'
+            run_cmd.msg(nl, diary_file, 'WARNING')
+            diaryfile.create(diary_WARNING, nl)
+        else:
+            keep_list.append(path)
+            keep_rs.append(name)
+    return keep_list, keep_rs, len(keep_list)
+
+
 def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     species, allinfo_study_c, endfmri, endjson, endmap, resting_or_task,
                     animalPosition, humanPosition, orientation,
@@ -258,6 +292,8 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     use_erode_WM_func_masks = True, use_erode_V_func_masks=True, normalize='Skip',
                     acompcor_mode='fixed', acompcor_n_fixed=5, acompcor_variance=0.50, acompcor_max=15,
                     motion_mask='None', motion_mask_erode=3, motion_method='ants',
+                    fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose',
+                    run_max_censored=0.5, run_min_minutes=5.0,
                     selected_atlases_matrix='all', wanted_level_matrix='all', matrix_fit=['covariance', 'correlation', 'partial correlation'],
                     selected_atlases_SBA='default', panda_files_SBA='default',
                     SBAspace=['func', 'anat', 'atlas'], erod_seed=True, smoothSBA=False,
@@ -411,6 +447,26 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
     motion_mask_erode : int, optional
         Voxels removed from the border of the motion mask (default 3): it must stay inside the brain
         whatever the head does, so use at least the largest head displacement in voxels.
+    fd_threshold : 'auto' or float, optional
+        Framewise displacement (FD) above which a volume (and the previous one) is censored, in mm.
+        'auto' (default): human threshold of fd_level, scaled by the linear size of the brain of the
+        species, threshold = human threshold * (V / V_human) ** (1/3). A number: this threshold in mm, for
+        every subject of the launcher (fd_level is then ignored). See modalities/fMRI/fd_censor.py.
+    fd_brain_volume_cm3 : 'auto' or float, optional
+        Brain volume used for FD (rotations converted to mm) and for the 'auto' threshold. 'auto'
+        (default): table of the species in fd_censor.SPECIES_BRAIN_MASS (Human, Chimpanzee, Baboon, Bat,
+        Macaque, Marmoset, Mouselemur, Dog, Cat, Pig, Rat, Mouse); for another species, or a dog breed / a
+        macaque species far from the table, give the volume in cm3.
+    fd_level : str, optional
+        Level of the 'auto' threshold: 'strict' (human 0.2 mm, Power 2014), 'medium' (0.3 mm) or 'loose'
+        (default, 0.5 mm, Power 2012 / fMRIPrep). Macaque: 0.077 / 0.116 / 0.193 mm.
+    run_max_censored : float or None, optional
+        A run with more than this fraction of censored volumes (default 0.5) is left out of steps 7-11 and 13
+        (denoising, maps, matrices, specificity); its QC (step 12) is still written. None: no limit.
+    run_min_minutes : float or None, optional
+        A run of at least this duration (default 5 min, Power et al. 2014) with less than this duration left
+        after censoring is left out in the same way. Runs shorter than this by design are judged on
+        run_max_censored only. None: no limit. Both use the FD file of step 1 (no file: the run is kept).
     extract_WM, extract_Vc, extract_GS : bool, optional
         Nuisance signals of the white matter (Wmask), the ventricles (Vmask) and the brain (global
         signal). They select the regressors of the 'AFNI' method only. 'Grandjean' always uses the mean
@@ -1007,7 +1063,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                         _1_fMRI_preTTT_in_fMRIspace.preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR_val, Slice_timing_info, dir_prepro_raw_matrices, n_for_ANTS,
                                                                     overwrite, sing_afni, diary_file, animalPosition, humanPosition, orientation, doWARPonfunc, diary_WARNING,
                                                                     motion_mask_path=motion_mask_path, motion_mask_erode=motion_mask_erode,
-                                                                    motion_method=motion_method, sing_fsl=sing_fsl)
+                                                                    motion_method=motion_method, sing_fsl=sing_fsl,
+                                                                    species=species, fd_threshold=fd_threshold,
+                                                                    fd_brain_volume_cm3=fd_brain_volume_cm3,
+                                                                    fd_level=fd_level)
 
                     if 2 in Skip_step:
                         nl = 'skip step ' + str(2)
@@ -1065,6 +1124,18 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                    nb_ICA_run, nb_run, RS, ICA_cleaning, sing_fsl, sing_itk, TR_val, TfMRI, diary_file)
 
 
+                    # Runs with too much censoring (step 1) are left out from here on, except the QC of step 12.
+                    list_RS_qc, RS_qc, nb_run_qc = list_RS, RS, nb_run
+                    list_RS, RS, nb_run = _drop_censored_runs(list_RS, RS, dir_prepro_raw_process, TR_val,
+                                                              run_max_censored, run_min_minutes,
+                                                              diary_file, diary_WARNING)
+                    skip_here = set(Skip_step)
+                    if nb_run == 0:                       # every run of the session left out: no denoising / maps
+                        skip_here |= {7, 8, 9, 10, 11, 13}
+                        nl = f'WARNING: {ID} session {Session}: every run left out by the censoring, steps 7-11 and 13 skipped.'
+                        run_cmd.msg(nl, diary_file, 'WARNING')
+                        diaryfile.create(diary_WARNING, nl)
+
                     # Steps 7-11 once per denoising method; the first method writes the usual folders,
                     # the others the same folders suffixed with their name (post_treatment_dirs).
                     method_dirs = [(method,) + post_treatment_dirs(rank, method, dir_prepro_orig_postprocessed,
@@ -1078,7 +1149,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                         for path in (pp_orig, pp_acpc, pp_template):
                             os.makedirs(path, exist_ok=True)
 
-                        if 7 in Skip_step:
+                        if 7 in skip_here:
                             nl = 'skip step ' + str(7)
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 
@@ -1089,7 +1160,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                           acompcor_mode=acompcor_mode, acompcor_n_fixed=acompcor_n_fixed,
                                                           acompcor_variance=acompcor_variance, acompcor_max=acompcor_max)
 
-                        if 8 in Skip_step:
+                        if 8 in skip_here:
                             nl = 'skip step ' + str(8)
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 
@@ -1098,7 +1169,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                           nb_run, RS, n_for_ANTS, do_anat_to_func, anat_func_same_space, pp_acpc, pp_orig, diary_file,
                                                           process_nopostpro=process_nopostpro)
 
-                        if 9 in Skip_step:
+                        if 9 in skip_here:
                             nl = 'skip step ' + str(9)
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 
@@ -1110,7 +1181,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                                                          dir_prepro_template_masks, IhaveanANAT, use_erode_WM_func_masks, overwrite, sing_afni, diary_file,
                                                                                          process_nopostpro=process_nopostpro)
 
-                        if 10 in Skip_step:
+                        if 10 in skip_here:
                             nl = 'skip step ' + str(10)
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 
@@ -1119,7 +1190,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                             ID, Session, TR_val, dir_prepro_orig_labels, dir_prepro_orig, matrix_fit,
                                                             sing_afni, diary_file, stats_name=stats_name)
 
-                        if 11 in Skip_step:
+                        if 11 in skip_here:
                             nl = 'skip step ' + str(11)
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 
@@ -1139,11 +1210,11 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
 
                     else:
                         _12_fMRI_QC.fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, dir_prepro_template_labels, dir_prepro_orig_masks, dir_prepro_orig_process, dir_prepro_orig_postprocessed, dir_prepro_raw_matrices,
-                                            dir_prepro_template_postprocessed, dir_prepro_raw_process, dir_prepro_orig_labels, RS, nb_run, sing_afni, diary_file)
+                                            dir_prepro_template_postprocessed, dir_prepro_raw_process, dir_prepro_orig_labels, RS_qc, nb_run_qc, sing_afni, diary_file)
 
                     # Step 13 (connectivity specificity) once per method: it reads the matrices of step 10.
                     for method, pp_orig, pp_acpc, pp_template, stats_name, qc_name in method_dirs:
-                        if 13 in Skip_step:
+                        if 13 in skip_here:
                             nl = 'skip step ' + str(13)
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 

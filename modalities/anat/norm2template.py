@@ -163,12 +163,25 @@ def _acpc_candidate(kind, seed, fixed, moving, moving_mask, tmp_prefix, type_of_
                                moving_mask=moving_mask, outprefix=tmp_prefix + 'T_')
         init = t1['fwdtransforms']
     else:
-        init = [ants.affine_initializer(fixed, moving, search_factor=20, radian_fraction=0.15,
-                                        use_principal_axis=False, local_search_iterations=10,
-                                        txfn=tmp_prefix + 'init.mat')]
+        # ants.affine_initializer returns an AFFINE (its local search also changes scales / shears) and
+        # antsRegistration keeps the initial transform in its collapsed output: projected on the closest rotation
+        ants.affine_initializer(fixed, moving, search_factor=20, radian_fraction=0.15,
+                                use_principal_axis=False, local_search_iterations=10,
+                                txfn=tmp_prefix + 'init.mat')
+        init = [_rigid_from_affine(tmp_prefix + 'init.mat', tmp_prefix + 'init_rigid.mat')]
     r = ants.registration(fixed=fixed, moving=moving, initial_transform=init, moving_mask=moving_mask,
                           type_of_transform=type_of_transform, aff_metric=affmetric, outprefix=tmp_prefix + 'R_')
     return r['fwdtransforms']
+
+
+def _is_rigid(txfile, tol=1e-3):
+    """True for a rigid body transform (Euler / rigid types, or an affine matrix with singular values 1 +- tol and
+    a positive determinant)"""
+    t = ants.read_transform(txfile)
+    if any(k in t.transform_type for k in ('Euler', 'Rigid', 'Versor', 'Translation')):
+        return True
+    A = np.asarray(t.parameters[:9], dtype=float).reshape(3, 3)
+    return bool(np.max(np.abs(np.linalg.svd(A)[1] - 1)) <= tol and np.linalg.det(A) > 0)
 
 
 def acpc(targetname, target_anatfile, masktarget, target_vol, source_anatfile, target_transfo,
@@ -189,6 +202,12 @@ def acpc(targetname, target_anatfile, masktarget, target_vol, source_anatfile, t
         for n, (kind, seed) in enumerate(plan):
             prefix = opj(target_transfo, 'acpc_try' + str(n) + '_')
             tx = _acpc_candidate(kind, seed, fixed, moving, mmask, prefix, type_of_transform, affmetricTrans, affmetric)
+            if kind == 'rotsearch' and not _is_rigid(tx[0]):
+                # the default candidate is never checked here, so that a session where it passes gives exactly
+                # the same result as before this check
+                run_cmd.msg('WARNING: acpc ' + kind + ' seed ' + str(seed) + ': transform not rigid, rejected',
+                            diary_name, 'WARNING')
+                continue
             kept, dice = _brain_kept_and_dice(fixed, moving, tx)
             tried.append(dict(kind=kind, seed=seed, kept=kept, dice=dice, tx=tx[0]))
             run_cmd.msg('INFO: acpc ' + kind + ' seed ' + str(seed) + ': brain kept in the template grid ' +
@@ -227,6 +246,201 @@ def acpc(targetname, target_anatfile, masktarget, target_vol, source_anatfile, t
         json.dump({"Sources": [target_anatfile, source_anatfile],
                    "Description": 'Rigid alignment to the template (acpc), ' + best['kind'] + ' seed ' + str(best['seed']) +
                                   ', brain kept in grid ' + str(round(100 * best['kept'], 1)) + ' %.'}, f, indent=2)
+    return [out_mat]
+
+
+# Align_img_to_template='IntraBIDS'. Two parts:
+# - the ROOT (BIDS reference session) is aligned on the template with a SIMILARITY (rigid + isotropic scale), of which
+#   only the rotation is kept (centre of the brain unchanged), and written on a copy of the template grid enlarged to
+#   the brain (BASE_SS_anat_res_IntraBIDS.nii.gz). With a rigid transform only, a brain larger than the template
+#   (baboon on the macaque template: 73 % of the brain kept in the grid, Dice 0.67 for every seed) is tilted to
+#   maximise the overlap: the acpc of the whole BIDS inherited that tilt.
+# - every other session is registered on the BIDS reference session EXACTLY as the IntraBIDS skull strip (step 1)
+#   does (same reference, images, mask, candidates and criterion: intrabidsmask._ref_files/_ref_mask/_rigid), then
+#   composed with the acpc matrix of the reference: acpc -> reference raw -> session raw. acpc_0GenericAffine.mat keeps its meaning
+#   (one rigid raw -> acpc, template frame) for every later step. acpc() (option 'Ants') is left untouched.
+ACPC_GRID_MARGIN = 0.10       # enlarged grid: margin around the brain, fraction of its extent
+
+
+def _rigid_from_affine(txfile, out):
+    """closest rotation (SVD, R = U V^T) of an affine transform file, same translation / centre. ants.affine_initializer
+    returns an affine (its local search also changes scales / shears) that antsRegistration would keep in its output."""
+    aff = ants.read_transform(txfile)
+    A = np.asarray(aff.parameters[:9], dtype=float).reshape(3, 3)
+    U, _, Vt = np.linalg.svd(A)
+    if np.linalg.det(U @ Vt) < 0:
+        U[:, -1] *= -1
+    rig = ants.create_ants_transform(transform_type='AffineTransform', dimension=3, matrix=U @ Vt,
+                                     translation=np.asarray(aff.parameters[9:12], dtype=float),
+                                     center=np.asarray(aff.fixed_parameters, dtype=float))
+    ants.write_transform(rig, out)
+    return out
+
+
+def _affine_4x4(txfile):
+    """4x4 matrix of an ANTs affine-like transform file (point mapping fixed -> moving: y = A (x - c) + c + t)"""
+    t = ants.read_transform(txfile)
+    p = np.asarray(t.parameters, dtype=float)
+    c = np.asarray(t.fixed_parameters, dtype=float)[:3]
+    if 'Euler' in t.transform_type:                       # angles x, y, z + translation
+        ax, ay, az = p[:3]
+        Rx = np.array([[1, 0, 0], [0, np.cos(ax), -np.sin(ax)], [0, np.sin(ax), np.cos(ax)]])
+        Ry = np.array([[np.cos(ay), 0, np.sin(ay)], [0, 1, 0], [-np.sin(ay), 0, np.cos(ay)]])
+        Rz = np.array([[np.cos(az), -np.sin(az), 0], [np.sin(az), np.cos(az), 0], [0, 0, 1]])
+        A, tr = Rz @ Ry @ Rx, p[3:6]
+    else:
+        A, tr = p[:9].reshape(3, 3), p[9:12]
+    M = np.eye(4)
+    M[:3, :3] = A
+    M[:3, 3] = tr + c - A @ c
+    return M
+
+
+def _write_affine(M, out):
+    ants.write_transform(ants.create_ants_transform(transform_type='AffineTransform', dimension=3, matrix=M[:3, :3],
+                                                    translation=M[:3, 3], center=(0.0, 0.0, 0.0)), out)
+    return out
+
+
+def _phys(img, idx):
+    """physical coordinates of voxel indices idx (n x 3)"""
+    D = np.asarray(img.direction).reshape(3, 3)
+    return np.asarray(img.origin) + (idx * np.asarray(img.spacing)) @ D.T
+
+
+def _enlarged_grid(grid, brain, M_acpc2raw, out):
+    """copy of grid (same spacing / direction / frame) enlarged so that the brain mapped in acpc (inverse of
+    M_acpc2raw) fits with a margin; the template values are kept, zeros elsewhere"""
+    D = np.asarray(grid.direction).reshape(3, 3)
+    sp = np.asarray(grid.spacing)
+    idx = np.argwhere(brain.numpy() > 0)
+    pts = _phys(brain, idx)
+    pa = (np.linalg.inv(M_acpc2raw) @ np.c_[pts, np.ones(len(pts))].T).T[:, :3]
+    gi = (np.linalg.inv(D) @ (pa - np.asarray(grid.origin)).T).T / sp      # indices in the grid
+    lo, hi = gi.min(0), gi.max(0)
+    m = ACPC_GRID_MARGIN * (hi - lo)
+    lo = np.minimum(np.floor(lo - m), 0).astype(int)
+    hi = np.maximum(np.ceil(hi + m), np.asarray(grid.shape) - 1).astype(int)
+    shape = tuple(int(v) for v in hi - lo + 1)
+    origin = tuple(float(v) for v in np.asarray(grid.origin) + D @ (lo * sp))
+    big = ants.make_image(shape, 0.0, spacing=tuple(grid.spacing), origin=origin, direction=D)
+    big = ants.resample_image_to_target(grid, big, interp_type='linear')
+    ants.image_write(big, out)
+    return big
+
+
+def acpc_root_similarity(targetname, target_anatfile, masktarget, target_vol, grid_file, big_grid_file,
+                         target_transfo, affmetricTrans, affmetric, interpol, diary_name, suffix):
+    """acpc of the BIDS reference session (IntraBIDS): similarity on the template (default and rotation-search
+    starts, best Dice), rotation kept about the brain centre, output on an enlarged template grid (big_grid_file,
+    written here, then used by every IntraBIDS session). Writes acpc_0GenericAffine.mat and
+    <targetname>_space-acpc<suffix>.nii.gz"""
+    import glob
+    os.makedirs(target_transfo, exist_ok=True)
+    fixed = ants.image_read(grid_file)
+    moving = ants.image_read(target_anatfile)
+    mmask = ants.image_read(masktarget) if masktarget else None
+    seed0 = os.environ.get('ANTS_RANDOM_SEED')
+    tried = []
+    try:
+        for n, kind in enumerate(('default', 'rotsearch')):
+            prefix = opj(target_transfo, 'acpc_try' + str(n) + '_')
+            os.environ['ANTS_RANDOM_SEED'] = str(ACPC_SEEDS[0])
+            if kind == 'default':
+                init = ants.registration(fixed=fixed, moving=moving, type_of_transform='Translation',
+                                         aff_metric=affmetricTrans, moving_mask=mmask,
+                                         outprefix=prefix + 'T_')['fwdtransforms']
+            else:
+                ants.affine_initializer(fixed, moving, search_factor=20, radian_fraction=0.15,
+                                        use_principal_axis=False, local_search_iterations=10, txfn=prefix + 'init.mat')
+                init = [_rigid_from_affine(prefix + 'init.mat', prefix + 'init_rigid.mat')]
+            tx = ants.registration(fixed=fixed, moving=moving, initial_transform=init, moving_mask=mmask,
+                                   type_of_transform='Similarity', aff_metric=affmetric,
+                                   outprefix=prefix + 'S_')['fwdtransforms']
+            _, dice = _brain_kept_and_dice(fixed, moving, tx)
+            Ms = _affine_4x4(tx[0])
+            tried.append(dict(kind=kind, dice=dice, M=Ms))
+            run_cmd.msg('INFO: acpc IntraBIDS root ' + kind + ': similarity Dice with the template ' +
+                        str(round(dice, 3)) + ', scale ' + str(round(float(np.mean(np.linalg.svd(Ms[:3, :3])[1])), 3)),
+                        diary_name, 'OKGREEN')
+    finally:
+        if seed0 is None:
+            os.environ.pop('ANTS_RANDOM_SEED', None)
+        else:
+            os.environ['ANTS_RANDOM_SEED'] = seed0
+        for f in glob.glob(opj(target_transfo, 'acpc_try*')):
+            os.remove(f)
+    best = max(tried, key=lambda t: t['dice'])
+    Ms = best['M']
+    U, sv, Vt = np.linalg.svd(Ms[:3, :3])
+    R = U @ Vt
+    # rigid with the rotation of the similarity, the template brain centre mapped to the same subject point
+    fb = np.argwhere(fixed.numpy() > 0)
+    g = _phys(fixed, fb).mean(0)
+    Mr = np.eye(4)
+    Mr[:3, :3] = R
+    Mr[:3, 3] = (Ms @ np.r_[g, 1])[:3] - R @ g
+    out_mat = _write_affine(Mr, opj(target_transfo, 'acpc_0GenericAffine.mat'))
+    big = _enlarged_grid(fixed, ants.threshold_image(moving, 1e-6, 1e30), Mr, big_grid_file)
+    kept, _ = _brain_kept_and_dice(big, moving, [out_mat])
+    run_cmd.msg('INFO: acpc IntraBIDS root kept ' + best['kind'] + ' (scale ' + str(round(float(np.mean(sv)), 3)) +
+                ' removed), brain kept in the enlarged grid ' + str(round(100 * kept, 1)) + ' %, grid ' +
+                str(fixed.shape) + ' -> ' + str(big.shape), diary_name,
+                'OKGREEN' if kept >= ACPC_MIN_KEPT else 'WARNING')
+    Norm = ants.apply_transforms(fixed=big, moving=moving, transformlist=[out_mat], interpolator=interpol)
+    out_img = opj(target_vol, targetname + '_space-acpc' + suffix + '.nii.gz')
+    ants.image_write(Norm, out_img, ri=False)
+    with open(out_img.replace('.nii.gz', '.json'), 'w') as f:
+        json.dump({"Sources": [target_anatfile, grid_file],
+                   "Description": 'acpc of the IntraBIDS reference session: similarity on the template (' +
+                                  best['kind'] + ', Dice ' + str(round(best['dice'], 3)) + ', scale ' +
+                                  str(round(float(np.mean(sv)), 3)) + ' removed: rotation kept about the brain '
+                                  'centre), on the enlarged template grid ' + big_grid_file + '.'}, f, indent=2)
+    return [out_mat]
+
+
+def acpc_intrabids(targetname, target_brainfile, target_headfile, target_vol, anat_ref_path, masking_img,
+                   ref_acpc_mat, grid_file, target_transfo, Unetpath, sing_afni, interpol, diary_name, suffix):
+    """acpc of a session with EXACTLY the registration of the IntraBIDS skull strip, step 1 (intrabidsmask): same
+    reference session (anat_ref_path = BIDS reference), same images (raw Bias masking_img with skull, session = fixed,
+    reference = moving), same reference mask (manual final mask, else the cached U-Net mask) dilated the same way,
+    same candidates, seed and criterion (_rigid). The transform session raw -> reference raw is then composed with
+    the reference acpc matrix: acpc -> reference raw -> session raw. The skull-stripped type_norm (target_brainfile)
+    is resampled on grid_file. Writes acpc_0GenericAffine.mat and <targetname>_space-acpc<suffix>.nii.gz"""
+    import glob
+    from modalities.anat.skullstrip import intrabidsmask as IB
+    os.makedirs(target_transfo, exist_ok=True)
+    ref_img, ref_final, ref_cache, _ = IB._ref_files(anat_ref_path, 1, masking_img)
+    REF, REF_MSK, ref_source = IB._ref_mask(ref_img, ref_final, ref_cache, target_vol, Unetpath, sing_afni,
+                                            diary_name)
+    IMG = ants.image_read(target_headfile)
+    r_eq = (3 * IB._volume_mm3(REF_MSK) / (4 * np.pi)) ** (1 / 3)
+    MOV_MSK = ants.iMath(REF_MSK, 'MD', max(2, int(round(0.15 * r_eq / min(REF.spacing)))))
+    prefix = opj(target_transfo, 'acpc_intra_')
+    try:
+        tx, kind = IB._rigid(IMG, REF, MOV_MSK, prefix, diary_name)
+        M_s2r = _affine_4x4(tx[0])                               # session raw -> reference raw
+    finally:
+        for f in glob.glob(prefix + '*'):
+            os.remove(f)
+    Mt = np.linalg.inv(M_s2r) @ _affine_4x4(ref_acpc_mat)       # acpc -> reference raw -> session raw
+    out_mat = _write_affine(Mt, opj(target_transfo, 'acpc_0GenericAffine.mat'))
+    grid = ants.image_read(grid_file)
+    brain = ants.image_read(target_brainfile)
+    kept, _ = _brain_kept_and_dice(grid, brain, [out_mat])
+    ok = kept >= ACPC_MIN_KEPT
+    run_cmd.msg(('INFO' if ok else 'WARNING') + ': acpc IntraBIDS ' + kind + ' (same registration as the IntraBIDS '
+                'skull strip, reference ' + str(anat_ref_path[0]) + ' ses-' + str(anat_ref_path[1]) + ', mask ' +
+                ref_source + ') composed with the reference acpc; brain kept in the grid ' +
+                str(round(100 * kept, 1)) + ' %', diary_name, 'OKGREEN' if ok else 'WARNING')
+    Norm = ants.apply_transforms(fixed=grid, moving=brain, transformlist=[out_mat], interpolator=interpol)
+    out_img = opj(target_vol, targetname + '_space-acpc' + suffix + '.nii.gz')
+    ants.image_write(Norm, out_img, ri=False)
+    with open(out_img.replace('.nii.gz', '.json'), 'w') as f:
+        json.dump({"Sources": [target_brainfile, target_headfile, ref_img, ref_source, ref_acpc_mat, grid_file],
+                   "Description": 'acpc: registration of the IntraBIDS skull strip (step 1, ' + kind + ') on the '
+                                  'reference session ' + str(anat_ref_path[0]) + ' ses-' + str(anat_ref_path[1]) +
+                                  ', composed with its acpc matrix, resampled on ' + grid_file + '.'}, f, indent=2)
     return [out_mat]
 
 
