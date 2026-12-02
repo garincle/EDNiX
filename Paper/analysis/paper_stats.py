@@ -65,14 +65,15 @@ opj = os.path.join
 
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp8", "supp9", "supp10", "supp11", "supp12",
-            "supp13", "supp14", "supp15", "supp16", "stable1")
+            "supp13", "supp14", "supp15", "supp16", "supp17", "stable1")
 FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               figure4="Figure_4", figure5="Figure_5", figure6="Figure_6", supp1="Supp_Fig_01",
               supp2="Supp_Fig_02", supp3="Supp_Fig_03", supp4="Supp_Fig_04",
               supp5="Supp_Fig_05",
               supp6="Supp_Fig_06", supp9="Supp_Fig_09", supp10="Supp_Fig_10",
               supp13="Supp_Fig_13", supp12="Supp_Fig_12", supp11="Supp_Fig_11",
-              supp14="Supp_Fig_14", supp15="Supp_Fig_15", supp16="Supp_Fig_16", supp8="Supp_Fig_08",
+              supp14="Supp_Fig_14", supp15="Supp_Fig_15", supp16="Supp_Fig_16", supp17="Supp_Fig_17",
+              supp8="Supp_Fig_08",
               stable1="Supp_Table_01")
 
 
@@ -127,8 +128,8 @@ class Inputs:
         if kind == "anat":
             return self._get("qc_anat", lambda: qf.add_subcortical_snr(
                 pdat.load_qc(pdat.ANAT_DATASETS, 'qc_anat', refresh=self.refresh)))
-        return self._get("qc_func", lambda: pdat.load_qc(pdat.FUNC_DATASETS, 'qc_func',
-                                                         refresh=self.refresh))
+        return self._get("qc_func", lambda: qf.add_fd_pct_r(
+            pdat.load_qc(pdat.FUNC_DATASETS, 'qc_func', refresh=self.refresh)))
 
     def acquisition(self):
         from Paper.analysis.library import acquisition_table as acq
@@ -604,6 +605,24 @@ def _kept_by_state(d, labels):
 # pool of supp16: "kept" = runs kept by the final round (as the maps of
 # Paper/run_selection/state_group_maps.py, default), "all" = every run
 SUPP16_POOL = "kept"
+
+
+def supp17(inp):
+    """Head-motion censoring scaled to the brain of each species (library/fd_censoring_figure.py):
+    per dataset, FD in % of the brain radius, % of volumes censored and runs left out at the
+    strict / medium / loose levels, from the FD files of EDNiX step 1."""
+    from Paper.analysis.library import fd_censoring_figure as fdf
+    df, fd_pct = fdf.fd_stats(pdat.FUNC_DATASETS)
+    summ = fdf.summary(df) if not df.empty else df
+    lines = ["one row per dataset; FD (Power 2012) in % of the brain radius r = 50 mm (M / M_human)^(1/3); "
+             "censored = volume above the threshold + the previous one; excluded = > 50 % censored or "
+             "< 5 min left from a run of >= 5 min"]
+    for r in summ.itertuples():
+        lines.append(f"{r.species} {r.bids_dir}: {r.runs} runs, r = {r.r_mm:.1f} mm, median FD "
+                     f"{r.fd_median_pct_r:.2f} % of r; censored strict / medium / loose "
+                     f"{r.censored_pct_strict:.1f} / {r.censored_pct_medium:.1f} / {r.censored_pct_loose:.1f} %; "
+                     f"runs excluded at loose {int(r.excluded_runs_loose)}/{r.runs}")
+    return dict(tables=dict(summary=summ, runs=df), lines=lines, draw=dict(df=df, fd_pct=fd_pct))
 
 
 def supp16(inp):

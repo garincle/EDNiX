@@ -29,8 +29,11 @@ Supplementary Figure 6 -- resting-state fMRI QC, one point per BOLD run.
   c  cortical contrast      d  normalised mutual information between the functional
                                image and the anatomical image
   second row (time series)
-  e  temporal SNR           f  mean framewise displacement (Jenkinson, rotation radius =
-                               radius of the sphere of the brain-mask volume)
+  e  temporal SNR           f  mean framewise displacement (Power et al. 2012, the FD used for
+                               censoring, in % of the brain radius r of the species; see
+                               Supplementary Figure 17). Runs whose QC predates the species-scaled
+                               FD only have the Jenkinson FD in mm: until step 1 and the QC are
+                               re-run, the panel shows it and its axis says so.
   g  Jaccard overlap of the functional and anatomical brain masks
   h  mean standardised DVARS
 
@@ -83,6 +86,17 @@ def plot_supp4(df_qc, out_path):
     return ps.plot_by_dataset(df_qc, anat_metrics(df_qc), out_path)
 
 
+def add_fd_pct_r(df):
+    """'func_mean_fd_pct_r' = 100 * mean Power FD / brain radius r, for runs whose QC wrote r
+    (func_fd_radius_mm). Older runs (Jenkinson FD in func_mean_fd, no r) get NaN."""
+    if 'func_mean_fd' in df.columns and 'func_fd_radius_mm' in df.columns:
+        fd = pd.to_numeric(df['func_mean_fd'], errors='coerce')
+        r = pd.to_numeric(df['func_fd_radius_mm'], errors='coerce')
+        df = df.copy()
+        df['func_mean_fd_pct_r'] = 100.0 * fd / r.where(r > 0)
+    return df
+
+
 def func_metrics(df):
     tsnr = next((c for c in ('func_TSNR', 'func_TSNR_0') if c in df.columns), 'func_TSNR')
     return [('func_avg_snr_gray', 'SNR grey matter'),
@@ -91,7 +105,8 @@ def func_metrics(df):
             ('func_cortical_contrast', 'Cortical contrast'),
             ('func_nmi', 'NMI func-anat'),
             (tsnr, 'tSNR'),
-            ('func_mean_fd', 'Mean FD (mm)'),
+            _first(df, [('func_mean_fd_pct_r', 'Mean FD (% of brain radius)'),
+                        ('func_mean_fd', 'Mean FD (mm, Jenkinson)')]),
             ('func_jaccard', 'Jaccard func-anat mask'),
             ('func_mean_dvars', 'Mean DVARS (std.)')]
 

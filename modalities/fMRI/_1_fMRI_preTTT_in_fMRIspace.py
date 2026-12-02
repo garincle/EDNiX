@@ -636,11 +636,19 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
         # table of the species, the motion mask, the mean EPI (last resort: it includes skull and muscles).
         _ants_tmp = ants.image_read(fMRI_runMean)
         _voxel_min_mm = float(min(_ants_tmp.spacing[:3]))
-        _epi_volume_mm3 = None
-        if brain_volume_mm3 is None:        # only needed when neither the user nor the species table gives V
-            _arr = _ants_tmp.numpy()
-            _thr_quick = np.mean(_arr[_arr > 0]) * 0.15
-            _epi_volume_mm3 = float(np.sum(_arr > _thr_quick)) * float(np.prod(_ants_tmp.spacing[:3]))
+        # Volume above 15 % of the mean EPI, in the units of the header: last-resort brain volume, and check
+        # that the header is in real mm (compared with the species table, see fd_censor.header_scale_ratio).
+        _arr = _ants_tmp.numpy()
+        _thr_quick = np.mean(_arr[_arr > 0]) * 0.15
+        _epi_volume_mm3 = float(np.sum(_arr > _thr_quick)) * float(np.prod(_ants_tmp.spacing[:3]))
+        _scale = fd_censor.header_scale_ratio(_epi_volume_mm3, species)
+        if _scale is not None and not (1.0 / fd_censor.HEADER_SCALE_WARN < _scale < fd_censor.HEADER_SCALE_WARN):
+            run_cmd.msg(f"WARNING: the head in the EPI header is {_scale:.1f} times the linear size of a {species} "
+                        f"brain of the EDNiX table ({_epi_volume_mm3 / 1000:.0f} cm3 above 15 % of the mean EPI, voxel "
+                        f"{_voxel_min_mm:.3f} mm): the voxel size of the header is probably not in real mm (scaled "
+                        f"x10?). FD, its threshold and every size in mm are then wrong: fix the voxel size of the "
+                        f"BIDS images, or give fd_brain_volume_cm3 in header units.", diary_file, 'WARNING')
+            diaryfile.create(diary_WARNING, f'{root_RS}: EPI header probably not in real mm (scale {_scale:.1f}).')
 
         fd, fd_info = _compute_adaptive_fd(
             motion_params, species, _voxel_min_mm,
@@ -658,6 +666,8 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
             fd, _fd_threshold, n_vols, censore1D, censoretxt, censor_prev=True)
         fd_info['n_censored'] = int(n_censored)
         fd_info['n_volumes'] = int(n_vols)
+        fd_info['tr_s'] = float(TR)
+        fd_info['header_scale_ratio'] = _scale
         fd_censor.write_fd_files(fd, fd_info, fd_power_1D, fd_power_json)
 
         run_cmd.msg(

@@ -910,6 +910,8 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
             qc_values['fd_brain_volume_cm3'] = fd_info.get('brain_volume_cm3')
             qc_values['fd_brain_volume_source'] = fd_info.get('brain_volume_source')
             qc_values['fd_threshold_source'] = fd_info.get('fd_threshold_source')
+            qc_values['run_excluded'] = bool(fd_info.get('run_excluded', False))
+            qc_values['exclusion_reason'] = fd_info.get('exclusion_reason', '')
 
         # DVARS calculation
         try:

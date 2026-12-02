@@ -150,3 +150,43 @@ def read_fd_files(fd_1d, fd_json):
         return fd, info
     except (OSError, ValueError):
         return None, None
+
+
+def run_exclusion(info, tr_s, max_censored_fraction=0.5, min_kept_minutes=5.0):
+    """
+    (excluded, reason) for a run from the FD file of step 1.
+
+    A run is excluded when more than max_censored_fraction of its volumes are censored, or when it lasted
+    at least min_kept_minutes but fewer than min_kept_minutes remain after censoring (Power et al. 2014,
+    NeuroImage 84:320, ~5 min of clean data). A run shorter than min_kept_minutes by design is judged on
+    the fraction only. None disables a criterion.
+    """
+    n_vol, n_cens = info.get('n_volumes'), info.get('n_censored')
+    if not n_vol or n_cens is None:
+        return False, ''
+    frac = n_cens / float(n_vol)
+    if max_censored_fraction is not None and frac > float(max_censored_fraction):
+        return True, f'{100 * frac:.1f} % of the volumes censored (> {100 * float(max_censored_fraction):.0f} %)'
+    if min_kept_minutes is not None and tr_s:
+        total_min = n_vol * float(tr_s) / 60.0
+        kept_min = (n_vol - n_cens) * float(tr_s) / 60.0
+        if total_min >= float(min_kept_minutes) > kept_min:
+            return True, f'{kept_min:.1f} min left after censoring (< {float(min_kept_minutes):g} min)'
+    return False, ''
+
+
+def header_scale_ratio(epi_volume_mm3, species):
+    """
+    Linear size ratio (header brain / table brain) = (V_EPI / V_table) ** (1/3), or None.
+
+    V_EPI (voxels above 15 % of the mean EPI) includes skull and muscles: ~1.2 - 2 for a header in real mm.
+    A value above HEADER_SCALE_WARN (or below 1 / HEADER_SCALE_WARN) means the voxel size of the header is
+    not in real mm (e.g. x10 for small animals), so FD and every other size in mm are wrong.
+    """
+    key = str(species).strip().lower().replace(' ', '').replace('_', '')
+    if key not in SPECIES_BRAIN_VOLUME_CM3 or not epi_volume_mm3:
+        return None
+    return float((epi_volume_mm3 / (SPECIES_BRAIN_VOLUME_CM3[key] * 1000.0)) ** (1.0 / 3.0))
+
+
+HEADER_SCALE_WARN = 4.0

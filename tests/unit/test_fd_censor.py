@@ -75,3 +75,21 @@ def test_levels_macaque():
 def test_every_species_has_a_source():
     for sp, (mass, src) in fd_censor.SPECIES_BRAIN_MASS.items():
         assert mass > 0 and src, sp
+
+
+def test_run_exclusion_rules():
+    ex = fd_censor.run_exclusion
+    assert ex(dict(n_volumes=300, n_censored=160), 2.0)[0]                 # 53 % censored
+    assert not ex(dict(n_volumes=300, n_censored=100), 2.0)[0]             # 10 min -> 6.7 min left
+    assert ex(dict(n_volumes=300, n_censored=170), 1.0)[0]                 # 5 min -> 2.2 min left
+    assert ex(dict(n_volumes=300, n_censored=60), 1.0)[0]                  # 5 min run, 4 min left
+    assert not ex(dict(n_volumes=200, n_censored=60), 1.0)[0]              # 3.3 min by design: fraction only
+    assert not ex(dict(n_volumes=300, n_censored=160), 2.0, None, None)[0]
+    assert ex({}, 2.0) == (False, '')
+
+
+def test_header_scale_ratio_flags_x10():
+    r_ok = fd_censor.header_scale_ratio(3 * 87346.0, 'Macaque')            # head ~ 3x the brain volume
+    r_x10 = fd_censor.header_scale_ratio(3 * 1090.0 * 1000, 'Bat')         # same head, header x10
+    assert r_ok < fd_censor.HEADER_SCALE_WARN < r_x10
+    assert fd_censor.header_scale_ratio(1e5, 'Tarsier') is None
