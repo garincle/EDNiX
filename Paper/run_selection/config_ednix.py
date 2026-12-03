@@ -98,6 +98,8 @@ SELECTION_CONFIG = dict(
     RUN_QC_ENABLE=False,     # run QC first (MAD distance to the dataset medoid)
     # selection
     N_SELECT=10,             # units kept per dataset at every round
+    SMALL_DATASET_SPLIT="floor",  # < 20 runs (Dog_Knee, Macaque_BenHamedAnesth: 13): keep n // 2 (6), not 10 (Clément
+                                  # 2026-12-03: 10/13 = no selection and only 3 runs to contrast in Fig. 5)
     INVARIANCE_MODE="top_fraction",  # regions used by the selection score:
     INVARIANCE_VALUE=0.8,    # the 80 % most invariant across species (1.0 = all)
     SIMILARITY="correlation",  # score = Pearson r between the profile and the target
