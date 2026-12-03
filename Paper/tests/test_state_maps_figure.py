@@ -1,4 +1,4 @@
-"""Supp. Fig. 16 (awake vs anaesthetised): statistics and drawing on synthetic profiles."""
+"""Awake vs anaesthetised (retired section state_maps, former Supp. Fig. 16): statistics and drawing on synthetic profiles."""
 import numpy as np
 import pandas as pd
 
@@ -47,5 +47,5 @@ def test_draw_without_maps(tmp_path):
 
 def test_section_registered():
     # removed from the paper (2026-11-29), still runnable by name
-    assert "supp16" not in pst.SECTIONS and "supp16" in pst.RETIRED
-    assert pst.FOLDER["supp16"] == "Supp_Fig_16"
+    assert "state_maps" not in pst.SECTIONS and "state_maps" in pst.RETIRED
+    assert pst.FOLDER["supp16"] == "Supp_Fig_16"     # head-motion censoring since 2026-12-02

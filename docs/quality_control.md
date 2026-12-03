@@ -18,7 +18,7 @@
 **Metrics**
 
 - Anatomy (step 16, `_16_anat_QC_SNR`): tissue signal-to-noise ratio (mean / standard deviation within a tissue), grey-white contrast-to-noise ratio, coefficient of joint variation, smoothness, per atlas region and hemisphere.
-- Functional (step 12, `_12_fMRI_QC`): framewise displacement (Jenkinson, with the brain radius of the subject), fraction of censored volumes, DVARS, outlier counts, grey- and white-matter SNR, contrast, ghost ratio, global correlation, smoothness, and the agreement of the functional and anatomical images after registration (correlation, mutual information, Jaccard index of the masks).
+- Functional (step 12, `_12_fMRI_QC`): framewise displacement (Power, the FD used for censoring, `mean_fd`; the Jenkinson FD is kept as `mean_fd_jenkinson`), the threshold applied and the brain radius r, fraction of censored volumes and the run exclusion decision, DVARS, outlier counts, grey- and white-matter SNR, contrast, ghost ratio, global correlation, smoothness, and the agreement of the functional and anatomical images after registration (correlation, mutual information, Jaccard index of the masks).
 - Connectivity (step 13, `_14_fMRI_QC_matrix`): specificity category of each run (Grandjean et al., 2020).
 - PET: motion of every frame (`pet/orig/preprocessing/forMC/*_motion.tsv`, `.png`: translations, rotations, mean displacement of a sphere of the radius of the head), time-activity curves and kinetic fits (`pet/orig/postprocessing/ROI_analysis/pictures`), and the subject values used by the SUV with their source (`pet/Prepro_Settings.json`).
 
@@ -50,5 +50,5 @@ The **Quality control** tab of the interface lists the QC folders of a dataset, 
 ## Recommendations
 
 - Look at every skull-strip and registration image of a new species or acquisition before running the group analyses.
-- Report, per species, the proportion of censored volumes and the temporal SNR: they differ strongly between awake and anaesthetised animals and between field strengths.
+- Report, per species, the proportion of censored volumes, the runs left out after censoring and the temporal SNR: they differ strongly between awake and anaesthetised animals and between field strengths.
 - For distortion correction, check in the log that the field was applied (`SDC ... status ok`) and compare the corrected mean image with the anatomy.

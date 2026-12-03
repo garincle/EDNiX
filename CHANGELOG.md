@@ -1,5 +1,28 @@
 # Changelog
 
+## fMRI: head-motion censoring at the scale of each species, December 2026 (PR #124)
+
+- Framewise displacement is the FD of Power et al. (2012) (L1 norm of the 6 changes, rotations as arcs on a sphere of radius r), with r = 50 mm for a human (fMRIPrep) scaled by the linear size of the brain, r = 50 mm × (M / M_human)^(1/3), M from a table of adult brain masses (`modalities/fMRI/fd_censor.py`, `SPECIES_BRAIN_MASS`). The threshold scales with r: `fd_level` `'strict'` / `'medium'` / `'loose'` (default) = 0.2 / 0.3 / 0.5 mm in a human (macaque 0.077 / 0.116 / 0.193 mm). `fd_threshold` (mm) and `fd_brain_volume_cm3` override the rule. Floor: 0.1 voxel.
+- Before: Euclidean FD, r = radius of the sphere of the brain volume, threshold 0.5 mm × (r / 65.9)^0.5 clipped to [0.1, 0.5] mm (more lenient than fMRIPrep, 1.5 times more in a macaque than in a human). **Results change: step 1 and every later step must be run again.**
+- Run exclusion after censoring: more than 50 % of the volumes censored (`run_max_censored`), or a run of at least 5 min with less than 5 min left (`run_min_minutes`, Power et al. 2014) -> left out of steps 7-11 and 13, QC still written; a session without any run left skips those steps.
+- Step 1 writes `<run>_space-func_desc-fd.1D` / `.json` and warns when the head in the EPI is more than 4 times the species brain in linear size (header voxel size not in mm).
+- QC: step 12 `mean_fd` is the Power FD (Jenkinson FD in `mean_fd_jenkinson`), with the threshold, level, r and exclusion; FD panel scaled to the threshold with an axis in % of r, rotations in mm at r; step 14 violins not cut, p < 0.001.
+- Documentation: `docs/functional_pipeline.md` (Motion and censoring), `docs/quality_control.md`, `docs/guide/fmri.html`, parameter reference regenerated.
+
+## Anatomy: AC-PC and skull strip within the BIDS, study-template overwrite guard, December 2026 (PR #125)
+
+- `Align_img_to_template='IntraBIDS'`: only the reference session is aligned to the template (similarity, scale removed); the other sessions through the `IntraBIDS` skull-strip registration composed with the reference AC-PC. The AC-PC rotation search is rigid (it was affine: AC-PC matrices could contain a scale).
+- Skull strip `IntraBIDS` / `IntraBIDS_<n>` (`modalities/anat/skullstrip/intrabidsmask.py`): mask of the reference session carried to each subject (step 1 rigid + dilation, step 2 affine + SyN + closing).
+- `stytemplate_existing='backup'` (default) / `'delete'`: what to do with an existing `sty_template` when it is rebuilt; no prompt, works with `nohup`.
+- `BASE_SS_anat_res.nii.gz` rebuilt when the template changes (it was reused from another template); `itk_1` QC drawn on the native mask.
+
+## Paper: final figures, December 2026 (PR #123, this PR)
+
+- Fig. 4: one message on the 3D group maps (a common profile + dataset radars wrapped around it, b K_mult + c residual similarity as one figure, d held-out split-half, e amplitude ratio). Fig. 3 g-l: association vs primary cortex (former Supp. 11). Fig. 6 f = human - macaque (painted on the human brain), g short spoke names.
+- Contrasted species palette (`paper_style.SPECIES_COLORS`: Human vermilion, Macaque purple; minimum CAM02-UCS distance 30.0, deuteranopia 19.8 instead of 3.7): every species-coloured figure changes.
+- Supp. 15 = FDG difference of every pair of datasets (the subject-pair similarity is retired as section `fdg_pairs`). Supp. 16 = head-motion censoring at the scale of each species (`library/fd_censoring_figure.py`, numbered 17 in PR #124); the awake / anaesthetised figure is retired as section `state_maps` (runnable by name).
+- Supp. 16 was not drawn with matplotlib < 3.10 (lock of `venvEDNiX`: 3.9.2, `boxplot(orientation=...)` TypeError; the statistics were written): horizontal boxes now use `vert=False` before 3.10. Test `Paper/tests/test_fd_censoring_figure.py`.
+
 ## Cross-species U-Net V2 skull-strip, November 2026
 
 - Two anatomical skull-strip methods, `muSkullStrip_cross_speciesV2` and `muSkullStrip_cross_speciesV2_dil`: same post-processing as `muSkullStrip_cross_species` / `_dil` (hole filling, and for `_dil` a 10-voxel dilation followed by a 10-voxel erosion), with the fine-tuned model `model-legacy-ep9` (to place in `NHP-BrainExtraction/UNet_Model/models/`). The V1 methods are unchanged.

@@ -43,10 +43,12 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
   supp15    FDG difference, every pair of   difference of the group means a - b and region-wise test
             datasets (Clément 2026-12-02)      (BH-FDR within pair): each human - each macaque, and the
                                                two datasets of each species
+  supp16    head-motion censoring scaled    per dataset: FD (Power) in % of the brain radius, % censored
+            to brain size (2026-12-02)         at strict / medium / loose, runs excluded at loose
   (retired 2026-11-29, not in SECTIONS, runnable by name:)
   fdg_pairs FDG profile similarity          pairs of subjects by class, label-permutation test
             (former supp15, renamed 2026-12-02 when supp15 became the pair differences)
-  supp16    awake vs anaesthetised          per state (datasets with both): n runs / animals,
+  state_maps awake vs anaesthetised         per state (datasets with both): n runs / animals,
                                             r between state profiles, animal-pair r (descriptive)
   stable1   acquisition parameters          per dataset: n, field, scanner, TR, TE, flip, voxel,
                                             volumes, duration, arousal state; implausible TRs flagged
@@ -83,16 +85,17 @@ FIG4_PROFILES = "all"
 
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp8", "supp9", "supp10", "supp11", "supp12",
-            "supp13", "supp14", "supp15", "supp17", "stable1")
+            "supp13", "supp14", "supp15", "supp16", "stable1")
 # Removed from the paper on 2026-11-29 (Clément); still runnable by name: run(("fdg_pairs",))
-RETIRED = ("fdg_pairs", "supp16")
+RETIRED = ("fdg_pairs", "state_maps")
 FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               figure4="Figure_4", figure5="Figure_5", figure6="Figure_6", supp1="Supp_Fig_01",
               supp2="Supp_Fig_02", supp3="Supp_Fig_03", supp4="Supp_Fig_04",
               supp5="Supp_Fig_05",
               supp6="Supp_Fig_06", supp8="Supp_Fig_08", supp9="Supp_Fig_09", supp10="Supp_Fig_10",
               supp13="Supp_Fig_13", supp12="Supp_Fig_12", supp11="Supp_Fig_11",
-              supp14="Supp_Fig_14", supp15="Supp_Fig_15", supp16="Supp_Fig_16", supp17="Supp_Fig_17",
+              supp14="Supp_Fig_14", supp15="Supp_Fig_15", supp16="Supp_Fig_16",
+              state_maps="Supp_Fig_awake_anaesthetised_retired",
               fdg_pairs="Supp_Fig_FDG_pair_similarity_retired",
               stable1="Supp_Table_01")
 
@@ -584,12 +587,12 @@ def _kept_by_state(d, labels):
     return tot, lines
 
 
-# pool of supp16: "kept" = runs kept by the final round (as the maps of
+# pool of state_maps: "kept" = runs kept by the final round (as the maps of
 # Paper/run_selection/state_group_maps.py, default), "all" = every run
-SUPP16_POOL = "kept"
+STATE_MAPS_POOL = "kept"
 
 
-def supp17(inp):
+def supp16(inp):
     """Head-motion censoring scaled to the brain of each species (library/fd_censoring_figure.py):
     per dataset, FD in % of the brain radius, % of volumes censored and runs left out at the
     strict / medium / loose levels, from the FD files of EDNiX step 1."""
@@ -607,7 +610,7 @@ def supp17(inp):
     return dict(tables=dict(summary=summ, runs=df), lines=lines, draw=dict(df=df, fd_pct=fd_pct))
 
 
-def supp16(inp):
+def state_maps(inp):
     """Awake vs anaesthetised inside the datasets holding both states (Mouse, Marmoset_Hori):
        a  group seed map of each state (state_group_maps.py, read from 08_state_maps/)
        b  median run profile of each state + LOSO consensus
@@ -617,7 +620,7 @@ def supp16(inp):
     from Paper.analysis.fmri_fingerprints import state_maps_figure as smf
     c = inp.fmri()
     idx = smf.read_map_index(inp.fmri_root)
-    pool = (idx or {}).get("pool", SUPP16_POOL)
+    pool = (idx or {}).get("pool", STATE_MAPS_POOL)
     runs, vecs = smf.runs_from_context(c, pool=pool)
     if runs.empty:
         return dict(tables={}, lines=["no dataset holds both states"], draw=None)

@@ -1,5 +1,5 @@
 """
-Supplementary Figure 17 -- head-motion censoring scaled to the brain of each species.
+Supplementary Figure 16 -- head-motion censoring scaled to the brain of each species.
 
   a  framewise displacement (FD, Power et al. 2012) of every volume in % of the brain radius r of the
      species (rotations converted to mm at r = 50 mm (M / M_human)^(1/3)); one box per dataset
@@ -13,7 +13,7 @@ Supplementary Figure 17 -- head-motion censoring scaled to the brain of each spe
 
 Per run, the FD written by EDNiX step 1 (<root>_space-func_desc-fd.1D/.json) is used when present,
 otherwise it is recomputed from <root>_space-func_desc-motion_correction.1D (same formula).
-fd_stats gives the numbers (paper_stats.supp17), plot_supp17 draws them (paper_figures.supp17).
+fd_stats gives the numbers (paper_stats.supp16), plot_supp16 draws them (paper_figures.supp16).
 """
 import glob
 import json
@@ -101,7 +101,14 @@ def _order(keys):
                                        rank.get(k, 99)))
 
 
-def plot_supp17(df, fd_pct, out_path):
+def _horizontal():
+    """Horizontal boxes: orientation= exists from matplotlib 3.10, vert=False before (venvEDNiX lock:
+    3.9.2, where orientation= raised a TypeError and Supp. Fig. 16 was not drawn)."""
+    major, minor = (int(x) for x in matplotlib.__version__.split('.')[:2])
+    return {'orientation': 'horizontal'} if (major, minor) >= (3, 10) else {'vert': False}
+
+
+def plot_supp16(df, fd_pct, out_path):
     plt.rcParams.update(ps.PAPER_RC)
     keys = _order(list(fd_pct))
     labels = [f'{sp} {ps.dataset_short(b, sp)}' for sp, b in keys]
@@ -111,7 +118,7 @@ def plot_supp17(df, fd_pct, out_path):
     gs = fig.add_gridspec(2, 2, width_ratios=[1.5, 1], hspace=1.0, wspace=0.35)
 
     ax = fig.add_subplot(gs[:, 0])
-    bp = ax.boxplot([np.concatenate(fd_pct[k]) for k in keys], positions=y, orientation='horizontal',
+    bp = ax.boxplot([np.concatenate(fd_pct[k]) for k in keys], positions=y, **_horizontal(),
                     widths=0.6, whis=(5, 95), showfliers=False, patch_artist=True,
                     medianprops=dict(color='k', lw=0.8), boxprops=dict(lw=0.5),
                     whiskerprops=dict(lw=0.5), capprops=dict(lw=0.5))

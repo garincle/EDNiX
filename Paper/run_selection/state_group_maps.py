@@ -1,5 +1,5 @@
 """Group seed maps of each arousal state, inside the datasets that hold both states
-(Supplementary figure 'awake vs anaesthetised', paper section supp16).
+(Supplementary figure 'awake vs anaesthetised', paper section state_maps, retired).
 
     python Paper/run_selection/state_group_maps.py                 # kept runs of the final round
     python Paper/run_selection/state_group_maps.py --pool all      # every run of each state
@@ -21,7 +21,7 @@ dataset (2 datasets x 2 states); 3dClustSim only for n > 14 runs.
 Output: <OUTPUT_ROOT>/08_state_maps/
     state_map_index.xlsx    label, state, n_runs, n_animals, map_path, found, png, range
     state_runs.xlsx         every run of the pool with its state and animal
-    state_maps.json         same index, read by paper_stats.supp16
+    state_maps.json         same index, read by paper_stats.state_maps
     surfaces/<label>__<state>/   wb_command renders
 """
 import argparse
