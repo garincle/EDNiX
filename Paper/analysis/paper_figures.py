@@ -99,7 +99,8 @@ def figure3(res, inp, paper_dir=None):
 
 
 FIG4_LETTER_DX = (3.0, 1.5)          # letters a-e moved right and up (mm), Clément 2026-11-30
-FIG4_A_COLS = 5                      # a: dataset radars wrap around the large one, 5 cells per row (Clément 2026-12-02,
+FIG4_A_COLS = "auto"                 # a: dataset radars wrap around the large one, 5 cells per row, 6 or 4 when 5 leaves one
+#                                      radar alone on the last row (Clément 2026-12-03); (2026-12-02,
 #                                      larger fingerprints; None = former layout, grid on the right of the large radar)
 
 

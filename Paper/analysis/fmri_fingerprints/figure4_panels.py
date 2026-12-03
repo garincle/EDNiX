@@ -79,6 +79,18 @@ def _wrap_cells(n, ncols, block=2):
     return cells[:n + 1], nrows
 
 
+def _auto_wrap_cols(n, candidates=(5, 6, 4), block=2):
+    """Number of columns for the wrapped grid (Clément 2026-12-03: no dataset radar alone on its row). First
+    candidate whose last row holds >= 2 radars or is the only row below the large radar block; else the first
+    candidate (5 columns = the larger radars)."""
+    for c in candidates:
+        cells, _ = _wrap_cells(n, c, block)
+        last = cells[n - 1][0]
+        if last < block or sum(1 for i, _ in cells[:n] if i == last) >= 2:
+            return c
+    return candidates[0]
+
+
 def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_mask, out,
                          width_mm=183, big_mm=80, wrap_cols=None):
     """Panel a. vecs: {label: group fingerprint}; dist_df: ff.dataset_distances (column
@@ -89,7 +101,8 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     fills the empty cells of the last row (or goes under the grid).
     wrap_cols (Clément 2026-12-02, larger dataset radars): a grid of wrap_cols equal cells over the full width; the
     large radar fills the top-left 2 x 2 cells and the dataset radars wrap around it (side 0.78 cell: 28.5 mm with 5
-    columns at 183 mm, was 20 mm), legend in the cell after the last dataset."""
+    columns at 183 mm, was 20 mm), legend in the cell after the last dataset. wrap_cols='auto': 5 columns, or 6
+    (radars 23.8 mm) / 4 when 5 would leave one radar alone on the last row (_auto_wrap_cols)."""
     rows = dist_df.dropna(subset=["r_consensus"]).sort_values("r_consensus", ascending=False)
     if rows.empty:
         return None
@@ -108,6 +121,8 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     rlim = (min(allv.min(), 0) - 0.3, allv.max() + 0.3)
 
     n = len(pairs)
+    if wrap_cols == "auto":
+        wrap_cols = _auto_wrap_cols(n)
     if wrap_cols:
         ncols = int(wrap_cols)
         cell = width_mm / ncols
