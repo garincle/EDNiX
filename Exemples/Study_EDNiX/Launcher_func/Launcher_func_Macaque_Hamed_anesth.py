@@ -14,7 +14,7 @@ sys.path.insert(1, opj(MAIN_PATH))
 
 species    = 'Macaque'
 # Override os.path.join to always return Linux-style paths
-# Anaesthetised BenHamed macaques, built by Paper/data_prep/bidsify_benhamed_anesth.py (anat/ of Elak and Toumai = symlink to the
+# Anaesthetised BenHamed macaques, built by Paper/data_prep/bidsify_benhamed_anesth.py (anat/ of Elak and Toumai = hard-linked copy of the
 # processed anat of BIDS_BenHamed; Quito: anat in this dataset, Launcher_anat_Macaque_Hamed_anesth.py first)
 bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Macaque/BIDS_BenHamed_anesth/'))
 # sessions taken from the BOLD runs (a session without anat uses the anat of ses-1 of the same animal)
@@ -65,7 +65,10 @@ SBAspace = ['func', 'atlas'] #list containing at least on of the string 'func', 
 smoothSBA = 3
 # for the seed base analysis, you need to provide the names and the labels of the regions you want to use as "seeds"
 ############ Right in a list format the steps that you want to skip
-doWARPonfunc = False
+# 'header' (validated on Toumai 2026-12-03): Toumai's runs are oblique; without 3drefit -deoblique the oblique matrix
+# stays in the NIfTI and 'orientation' has no effect (True/False = no deoblique). No resampling, no effect on
+# non-oblique runs (Elak, Quito).
+doWARPonfunc = 'header'
 resting_or_task = 'resting'  # 'resting' or 'task'
 
 ### Motion censoring (modalities/fMRI/fd_censor.py): paper setting 'loose' (human 0.5 mm -> macaque 0.193 mm)
