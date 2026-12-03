@@ -92,6 +92,8 @@ CONFIG = dict(
 
     # --- selection --------------------------------------------------------
     N_SELECT=5,             # UNITS kept per BIDS (subjects, with UNIT="subject")
+    SMALL_DATASET_SPLIT=None,  # dataset with < 2 x N_SELECT units: None = keep min(N_SELECT, n); "floor" = n // 2;
+                               # "ceil" = ceil(n / 2) (consensus.n_keep_for)
     LEAVE_ONE_OUT=True,     # species excluded from the consensus that judges it
     CONSENSUS_SOURCE="all_runs",   # "all_runs" | "reference"
     SIMILARITY="correlation",      # "correlation" | "cosine" | "neg_euclidean"
@@ -392,7 +394,10 @@ def _write_methods(cfg, paths, bids_labels, n_common, unit_counts, final_round=N
              f"cross-species consensus, restricted to the regions most invariant across "
              f"species (median absolute deviation across species; "
              f"{cfg['INVARIANCE_MODE']}={cfg['INVARIANCE_VALUE']}; the same region set is "
-             f"used in every round), and the top {cfg['N_SELECT']} per dataset kept."]
+             f"used in every round), and the top {cfg['N_SELECT']} per dataset kept"
+             + ({"floor": f" (datasets with fewer than {2 * cfg['N_SELECT']} units: the best half, rounded down)",
+                 "ceil": f" (datasets with fewer than {2 * cfg['N_SELECT']} units: the best half, rounded up)"}
+                .get(cfg.get("SMALL_DATASET_SPLIT"), "")) + "."]
     if cfg["RUN_ROUND2_SELECTION"]:
         chain.append("Round 2 (species-anchored): each dataset re-ranked its full pool "
                      "against the reference of its own round-1 kept runs.")
@@ -2178,6 +2183,9 @@ def run_selection(sri, bids_configs, config=None, df_qc_by_label=None):
     if config:
         cfg.update(config)
     config_warnings = _validate_config(cfg, config)
+    if cfg.get("SMALL_DATASET_SPLIT") not in (None, "floor", "ceil"):
+        raise ValueError(f"SMALL_DATASET_SPLIT must be None, 'floor' or 'ceil', got {cfg['SMALL_DATASET_SPLIT']!r}")
+    fa.SMALL_DATASET_SPLIT = cfg.get("SMALL_DATASET_SPLIT")
     if cfg["UNIT"] not in fu.VALID_UNITS:
         raise ValueError(f"UNIT must be one of {fu.VALID_UNITS}, got {cfg['UNIT']!r}")
 

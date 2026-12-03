@@ -65,6 +65,21 @@ SPECIES_COLORS = _palette_color_map(
 
 VALID_NORMALIZATIONS = (True, False, None, "zscore", "scale", "none")
 
+# Datasets with fewer than 2 x n_select units (Clément 2026-12-03, Dog_Knee / Macaque_BenHamedAnesth: 13 runs, 10 kept =
+# almost no selection, and only 3 runs left to contrast): keep half of them instead. None = former rule min(n_select, n);
+# "floor" = n // 2 (never more kept than excluded); "ceil" = ceil(n / 2). Set by selection.run_selection from
+# CONFIG["SMALL_DATASET_SPLIT"].
+SMALL_DATASET_SPLIT = None
+
+
+def n_keep_for(n_select, n_units, split=None):
+    """Number of units kept in a dataset of n_units units."""
+    split = SMALL_DATASET_SPLIT if split is None else split
+    if split in ("floor", "ceil") and n_units < 2 * n_select:
+        half = n_units // 2 if split == "floor" else -(-n_units // 2)
+        return max(1, min(n_select, half))
+    return min(n_select, n_units)
+
 
 def _normalize_values(vals, mode):
     """
@@ -668,14 +683,16 @@ def _select_against_species_profiles(sri, species_profiles, profiles_by_label,
             print(f"  [SKIP] {label}: no run could be ranked")
             continue
 
-        selected = ranking.head(n_select)["_key"].tolist()
+        n_keep = n_keep_for(n_select, len(ranking))
+        selected = ranking.head(n_keep)["_key"].tolist()
         selections[label] = selected
         rankings[label] = ranking.drop(columns="_key")
         consensus_by_label[label] = consensus
         used_labels_by_label[label] = used
         if verbose:
-            top = ranking.head(n_select)["pearson_r"]
-            print(f"    selected {len(selected)} run(s), r = {top.min():.4f} to {top.max():.4f}")
+            top = ranking.head(n_keep)["pearson_r"]
+            print(f"    selected {len(selected)} run(s){'' if n_keep == min(n_select, len(ranking)) else f' (half of {len(ranking)}: SMALL_DATASET_SPLIT)'}, "
+                  f"r = {top.min():.4f} to {top.max():.4f}")
     return selections, rankings, consensus_by_label, used_labels_by_label
 
 
@@ -830,7 +847,7 @@ def run_round2_selection(sri, cfg, profiles_by_label, selections, common_base_na
         if ranking.empty:
             print(f"  [SKIP] {label}: round 2 -- no run could be ranked")
             continue
-        n = min(n_select, len(ranking))
+        n = n_keep_for(n_select, len(ranking))
         top = ranking.head(n)
         selections_r2[label] = top["_key"].tolist()
         rankings_r2[label] = ranking.drop(columns="_key")
