@@ -65,10 +65,12 @@ FUNC_DATASETS = {
                  '/scratch2/EDNiX/Marmoset/BIDS_Hori'],
     'Macaque': ['/scratch2/EDNiX/Macaque/BIDS_Tremblay',
                 '/scratch2/EDNiX/Macaque/BIDS_BenHamed',
-                '/scratch2/EDNiX/Macaque/BIDS_Zhu_Garin'],
+                '/scratch2/EDNiX/Macaque/BIDS_Zhu_Garin',
+                '/scratch2/EDNiX/Macaque/BIDS_BenHamed_anesth'],
     'Human': ['/scratch2/EDNiX/Human/BIDS_Castrillon',
               '/scratch2/EDNiX/Human/BIDS_Babayan'],
-    'Dog': ['/scratch2/EDNiX/Dog/BIDS_Boch_K9'],
+    'Dog': ['/scratch2/EDNiX/Dog/BIDS_Boch_K9',
+            '/scratch2/EDNiX/Dog/BIDS_Knee'],
 }
 
 # Cortical regions drawn per atlas level (regions with vertices on the pial

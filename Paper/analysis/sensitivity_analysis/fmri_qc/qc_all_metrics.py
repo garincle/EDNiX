@@ -155,7 +155,6 @@ NET_METRICS = [
 species_bids_dict = {
     'Rat':        '/scratch2/EDNiX/Rat/BIDS_Grandjean',
     'Mouse':      '/scratch2/EDNiX/Mouse/BIDS_Grandjean2',
-    'Dog':        '/scratch2/EDNiX/Dog/BIDS_Boch_K9',
     'Mouselemur': '/scratch2/EDNiX/Mouselemur/BIDS_Garin',
 }
 species_multi_bids = {
@@ -163,6 +162,11 @@ species_multi_bids = {
         '/scratch2/EDNiX/Macaque/BIDS_Tremblay',
         '/scratch2/EDNiX/Macaque/BIDS_BenHamed',
         '/scratch2/EDNiX/Macaque/BIDS_Zhu_Garin',
+        '/scratch2/EDNiX/Macaque/BIDS_BenHamed_anesth',
+    ],
+    'Dog': [
+        '/scratch2/EDNiX/Dog/BIDS_Boch_K9',
+        '/scratch2/EDNiX/Dog/BIDS_Knee',
     ],
     'Human': [
         '/scratch2/EDNiX/Human/BIDS_Castrillon',

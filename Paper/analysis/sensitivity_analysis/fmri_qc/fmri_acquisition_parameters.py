@@ -56,6 +56,8 @@ BIDS_COLORS = {
     'BIDS_Merida': '#1A5276',
     'BIDS_Park': '#2E86C1',
     'BIDS_Castrillon': '#58D68D',
+    'BIDS_Knee': '#7FBF7B',
+    'BIDS_BenHamed_anesth': '#B8A100',
 }
 
 PHYLO_ORDER = ["Mouse", "Rat", "Mouselemur", "Bat", "Marmoset",
@@ -175,7 +177,8 @@ def extract_fmri_parameters(
                 task = info.get("TaskName")
 
                 # Fill Macaque/BenHamed missing params
-                is_benhamed = bids_label == 'BIDS_BenHamed' or 'BIDS_BenHamed' in str(bids_dir)
+                # exact folder name: 'BIDS_BenHamed' is a substring of 'BIDS_BenHamed_anesth' (dcm2niix json, complete)
+                is_benhamed = bids_label == 'BIDS_BenHamed' or os.path.basename(str(bids_dir).rstrip('/')) == 'BIDS_BenHamed'
                 if is_benhamed and species == 'Macaque':
                     if tr is None or np.isnan(tr) or tr < 0.01:
                         tr = MACAQUE_BENHAMED_PARAMS['TR']
@@ -725,7 +728,6 @@ if __name__ == "__main__":
     species_bids_dict = {
         'Rat': '/scratch2/EDNiX/Rat/BIDS_Grandjean',
         'Mouse': '/scratch2/EDNiX/Mouse/BIDS_Grandjean2',
-        'Dog': '/scratch2/EDNiX/Dog/BIDS_Boch_K9',
         'Marmoset': '/scratch2/EDNiX/Marmoset/BIDS_Tian',
         'Mouselemur': '/scratch2/EDNiX/Mouselemur/BIDS_Garin',
     }
@@ -734,6 +736,11 @@ if __name__ == "__main__":
             '/scratch2/EDNiX/Macaque/BIDS_Tremblay',
             '/scratch2/EDNiX/Macaque/BIDS_BenHamed',
             '/scratch2/EDNiX/Macaque/BIDS_Zhu_Garin',
+            '/scratch2/EDNiX/Macaque/BIDS_BenHamed_anesth',
+        ],
+        'Dog': [
+            '/scratch2/EDNiX/Dog/BIDS_Boch_K9',
+            '/scratch2/EDNiX/Dog/BIDS_Knee',
         ],
         'Human': [
             '/scratch2/EDNiX/Human/BIDS_Merida',
