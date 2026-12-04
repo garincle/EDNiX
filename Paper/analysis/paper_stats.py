@@ -184,6 +184,7 @@ class Inputs:
             ctx = fa4.Context(c, n_bins=1)
             ph = fa4.phylogeny(ctx, n)
             return dict(ctx=ctx, ph=ph, pr=fa4.profiles(ctx, ph, FIG4_PROFILES), ss=fa4.site_similarity(ctx, ph),
+                        pr_sel=fa4.profiles(ctx, ph, "selected"),
                         dk=fa4.dataset_leaf_k(ctx, ph), sib=fa4.siblings(ctx, ph),
                         am=fa4.amplitude(ctx, FIG4_AMP_DRAWS),
                         ho=fa4.heldout_split(ctx, FIG4_HELDOUT_SPLITS, FIG4_HELDOUT_DRAWS))
@@ -305,7 +306,8 @@ def figure4(inp):
     ctx, ph, pr, sib, am, ho, ss = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"], f["ho"], f["ss"]
     lines = list(ctx.log.lines)
     tables = dict(
-        a_distances=pr["dist"],
+        a_distances=pr["dist"].merge(f["pr_sel"]["dist"][["label", "r_consensus"]].rename(
+            columns={"r_consensus": "r_consensus_selected"}), on="label", how="left"),
         b_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
         d_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
         d_sibling=sib["table"],

@@ -114,7 +114,7 @@ def figure4(res, inp, paper_dir=None):
     pab, pcd, pefg = (_panel("figure4", n, paper_dir) for n in
                       ("ab_datasets_and_phylogenetic_signal", "cd_common_profile_and_similarity",
                        "efg_heldout_and_site_similarity"))
-    _try("4ab", pp4.panel_ab, ctx, pr, ph, pab)
+    _try("4ab", pp4.panel_ab, ctx, pr, ph, pab, pr_sel=f.get("pr_sel"))
     _try("4cd", pp4.panel_cd, ctx, pr, pcd)
     _try("4efg", pp4.panel_efg, ctx, f["ho"], f["sib"]["sibling"], f["ss"], f["ph"], pefg)
     base = pst.out_base("figure4", paper_dir)
