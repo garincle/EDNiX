@@ -205,17 +205,18 @@ def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
             f4.fig4a_dataset_radar(ax, P, k)
         fig.legend(handles=f4.fig4a_handles(P["n_sp"]), loc="upper center", ncol=3, fontsize=5, frameon=False,
                    bbox_to_anchor=(A_COLS * A_CELL / 2 / W, (leg - 0.5) / H))
-        xb = A_COLS * A_CELL + 13.0
-        hb = min(grid_h * 0.62, 62.0)
-        axb = fig.add_axes([xb / W, (leg + (grid_h - hb) / 2 + 6.0) / H, (W - xb - 2.0) / W, hb / H])
-        _hist_b(axb, ph, line_step=0.075)
+        xb = A_COLS * A_CELL + 11.0
+        yb0 = leg + 9.0                                   # x tick labels + 2-line x label of b
+        hb = H - top - 4.0 - yb0
+        axb = fig.add_axes([xb / W, yb0 / H, (W - xb - 1.0) / W, hb / H])
+        _hist_b(axb, ph, line_step=0.05)
         axb.set_xlabel("Multivariate K\n(null: species permuted on the tree)")
         _letter(fig, "a", 0.0, H, W, H)
-        _letter(fig, "b", xb - 10.0, H, W, H)
+        _letter(fig, "b", xb - 9.0, H, W, H)
         return ff4._save(fig, out)
 
 
-def panel_cd(ctx, pr, out, width_mm=ROW_W, side=BC_SIDE_MM, height_mm=78.0):
+def panel_cd(ctx, pr, out, width_mm=ROW_W, side=BC_SIDE_MM, height_mm=84.0):
     """c (common profile, spoke names) and d (residual similarity, as panel_bc's matrix)."""
     from Paper.analysis.fmri_fingerprints import figure4_panels as f4
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
@@ -224,8 +225,8 @@ def panel_cd(ctx, pr, out, width_mm=ROW_W, side=BC_SIDE_MM, height_mm=78.0):
     cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 31.0
     xm = W - cbar_lab - cbar_w - cbar_gap - side
     ym = (H - side) / 2 - 1.0
-    lab = 15.0                                            # room for the spoke names around the radar
-    r_mm = min(xm - names - 2 * lab, H - 2 * lab + 4.0)
+    lab = 13.0                                            # room for the spoke names around the radar
+    r_mm = min(xm - names - 2 * lab, H - 2 * lab + 2.0)
     with ff._print_size():
         fig = plt.figure(figsize=(W * MM, H * MM))
         if P is not None:
@@ -269,8 +270,8 @@ def _heldout_forest(axes, ho, sol):
     pdt = ho["per_dataset"].set_index("dataset")
     labels = fsp._labels_sorted(list(pdt.index), sol)
     y = np.arange(len(labels))[::-1]
-    titles = ("Runs agree with each other\n(median run-run r)",
-              "Dataset agrees with other species\n(r with LOSO consensus)")
+    titles = ("Runs agree with\neach other (run-run r)",
+              "Dataset agrees with\nother species (r LOSO)")
     for g, (ax, (m, _), title) in enumerate(zip(axes, MEASURES, titles)):
         for yi, lab in zip(y, labels):
             draws = ho["random_draws"][lab][:, g]
@@ -289,8 +290,9 @@ def _heldout_forest(axes, ho, sol):
                 transform=ax.transAxes, ha="right", va="bottom", fontsize=FS - 0.8, bbox=ff4._BOX)
 
 
-def _site_axis(ax, ss, kind, title):
-    """f / g: mean r between dataset profiles, same species (filled) / different species (open)."""
+def _site_axis(ax, ss, kind, title, dx=0.17):
+    """f / g: mean r between dataset profiles, same species (filled, left) / different species (open, right) of
+    every group; random runs = one violin per class (dodged, so the two distributions never overlap)."""
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     rnd = ss[("random", kind)]
@@ -298,51 +300,55 @@ def _site_axis(ax, ss, kind, title):
     for x, g in ((0, "all runs"), (1, "random"), (2, "selected")):
         col = RED if g == "selected" else INK
         if g == "random":
-            _violin(ax, rnd["same"], x, False, 0.55)
-            _violin(ax, rnd["between"], x, False, 0.55)
-            s_, b_ = float(np.median(rnd["same"])), float(np.median(rnd["between"]))
-            tops.append(float(np.nanmax(rnd["same"])))
+            _violin(ax, rnd["same"], x - dx, False, 0.3)
+            _violin(ax, rnd["between"], x + dx, False, 0.3)
+            tops.append(float(np.nanmax(np.r_[rnd["same"], rnd["between"]])))
         else:
             s_, b_ = ss[g][kind]
-            ax.plot([x], [s_], "o", ms=3.4, color=col, mec="white", mew=0.3, zorder=3)
-            ax.plot([x], [b_], "o", ms=3.4, mfc="white", mec=col, mew=0.8, zorder=3)
+            ax.plot([x - dx], [s_], "o", ms=3.6, color=col, mec="white", mew=0.3, zorder=3)
+            ax.plot([x + dx], [b_], "o", ms=3.6, mfc="white", mec=col, mew=0.9, zorder=3)
             tops.append(max(s_, b_))
     lo, hi = ax.get_ylim()
     pad = 0.04 * (hi - lo)
     for x, g in ((0, "all runs"), (1, "random"), (2, "selected")):
-        if g == "random":
-            gap = float(np.median(rnd["gap"]))
-        else:
-            gap = ss[g][kind][0] - ss[g][kind][1]
-        ax.text(x, tops[x] + pad, f"gap {gap:+.2f}", fontsize=FS - 1.1, ha="center", va="bottom",
+        gap = float(np.median(rnd["gap"])) if g == "random" else ss[g][kind][0] - ss[g][kind][1]
+        ax.text(x, tops[x] + pad, f"gap {gap:+.2f}", fontsize=FS - 1.0, ha="center", va="bottom",
                 color=RED if g == "selected" else INK)
-    ax.set_ylim(lo, hi + 0.14 * (hi - lo))
-    ax.axhline(0, color="0.85", lw=0.5, zorder=0)
+    ax.set_ylim(lo, hi + 0.16 * (hi - lo))
+    if ax.get_ylim()[0] < 0 < ax.get_ylim()[1]:
+        ax.axhline(0, color="0.85", lw=0.5, zorder=0)
     ax.set_xticks([0, 1, 2])
-    ax.set_xticklabels(["all runs", "random", "selected"], fontsize=FS - 0.6)
-    ax.set_xlim(-0.5, 2.5)
-    ax.set_title(title, fontsize=FS - 0.3, loc="left")
-    return [Line2D([], [], ls="", marker="o", ms=3.4, color=INK, label="same species, other site"),
-            Line2D([], [], ls="", marker="o", ms=3.4, mfc="white", mec=INK, label="different species"),
+    ax.set_xticklabels(["all runs", "random", "selected"], fontsize=FS - 0.4)
+    ax.set_xlim(-0.55, 2.55)
+    ax.set_title(title, fontsize=FS - 0.2, loc="left")
+    return [Line2D([], [], ls="", marker="o", ms=3.6, color=INK, label="same species, other site (left)"),
+            Line2D([], [], ls="", marker="o", ms=3.6, mfc="white", mec=INK, label="different species (right)"),
             Patch(facecolor=GREY, alpha=0.45, label="random runs")]
 
 
-def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=62.0):
-    """e held-out split-half forest plot; f and g similarity of the sites, raw profiles and LOSO residuals."""
+def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=66.0):
+    """e held-out split-half forest plot; f and g similarity of the sites, raw profiles and LOSO residuals.
+    Axes fill the row: e names 0-29 mm, two columns of 27 mm; f and g share the rest; legend of f/g underneath."""
     W, H = width_mm, height_mm
-    yb, hb = 19.0, H - 30.0
+    yb, top = 15.0, 9.0
+    hb = H - yb - top
+    xe, we, ge = 30.0, 26.0, 3.0
+    xf = xe + 2 * we + ge + 13.0
+    wf = (W - xf - 1.0 - 10.0) / 2
+    xg = xf + wf + 10.0
     with ff4._style():
         fig = plt.figure(figsize=(W * MM, H * MM))
-        axes_e = (fig.add_axes([25 / W, yb / H, 22 / W, hb / H]), fig.add_axes([50 / W, yb / H, 22 / W, hb / H]))
+        axes_e = (fig.add_axes([xe / W, yb / H, we / W, hb / H]),
+                  fig.add_axes([(xe + we + ge) / W, yb / H, we / W, hb / H]))
         _heldout_forest(axes_e, ho, ctx.c["species_of_label"])
-        axf = fig.add_axes([96 / W, yb / H, 38 / W, hb / H])
-        axg = fig.add_axes([143 / W, yb / H, 38 / W, hb / H])
+        axf = fig.add_axes([xf / W, yb / H, wf / W, hb / H])
+        axg = fig.add_axes([xg / W, yb / H, wf / W, hb / H])
         handles = _site_axis(axf, ss, "raw", "Profiles")
         _site_axis(axg, ss, "res", "Residuals (LOSO consensus removed)")
         axf.set_ylabel("Mean r between dataset profiles")
-        fig.legend(handles=handles, fontsize=FS - 1, frameon=False, loc="lower center", ncol=3,
-                   bbox_to_anchor=(138.5 / W, 0.0))
-        for letter, x in (("e", 1.0), ("f", 84.0), ("g", 133.0)):
+        fig.legend(handles=handles, fontsize=FS - 0.8, frameon=False, loc="lower center", ncol=3,
+                   bbox_to_anchor=((xf + (xg + wf - xf) / 2) / W, 0.0), handletextpad=0.3, columnspacing=1.0)
+        for letter, x in (("e", 0.0), ("f", xf - 12.0), ("g", xg - 9.0)):
             _letter(fig, letter, x, H, W, H)
         return ff4._save(fig, out)
 
