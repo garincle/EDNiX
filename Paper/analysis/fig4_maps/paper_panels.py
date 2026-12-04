@@ -165,9 +165,9 @@ def panel_e(am, out, width_mm=110, height_mm=46):
 #      violin = null of shuffled species labels (siblings())
 #   f  grouped bars r same / different species, all runs and selected (does the selection erase the differences?)
 ROW_W = 183.0
-EFG_H_MM = 74.0                          # e/f/g row height (was 66)
+EFG_H_MM = 70.0                          # d/e/f row height
 A_COLS, A_CELL, A_STEP = 4, 30.5, 1.10   # a: radar = 0.92 cell (28 mm), rows 1.10 cell apart
-CD_SIDE_MM, CD_H_MM = 66.0, 72.0          # c/d row: matrix side, row height (was 56 / 84: empty band around d)
+CD_SIDE_MM, CD_H_MM = 66.0, 77.0          # c/d row: matrix side, row height (was 56 / 84: empty band around d)
 
 
 def _fig4a_P(ctx, pr):
@@ -247,8 +247,9 @@ def panel_ab(ctx, pr, ph, out, width_mm=ROW_W, pr_sel=None):
             _radar_all_sel(ax, P, Psel, k)
         xa = 10.0
         leg_h = 17.0                                      # 7 legend lines of b, one column, under a
-        fig.legend(handles=_a_handles(P["n_sp"]), loc="lower left", ncol=1, fontsize=5, frameon=False,
-                   bbox_to_anchor=(0.5 / W, 0.3 / H), handlelength=1.8, labelspacing=0.35, borderaxespad=0.0)
+        fig.legend(handles=_a_handles(P["n_sp"]), loc="lower right", ncol=1, fontsize=5, frameon=False,
+                   bbox_to_anchor=((x0 - 3.0) / W, 0.3 / H), handlelength=1.8, labelspacing=0.35,
+                   borderaxespad=0.0)
         yb0 = leg_h + 12.0                                # legend + x tick labels + 2-line x label of a
         hb = H - top - 4.0 - yb0
         axb = fig.add_axes([xa / W, yb0 / H, (x0 - xa - 4.0) / W, hb / H])
@@ -267,11 +268,11 @@ def panel_cd(ctx, pr, out, width_mm=ROW_W, side=CD_SIDE_MM, height_mm=CD_H_MM):
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     P = _fig4a_P(ctx, pr)
     W, H = width_mm, height_mm
-    cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 31.0
+    cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 24.5     # names: longest dataset name 22.4 mm at 4.8 pt
     xm = names + 1.0
     x_end = xm + side + cbar_gap + cbar_w + cbar_lab + 4.0   # right edge of the colour bar label "r" + margin
     ym = 1.0
-    lab = 11.5                                            # room for the spoke names around the radar
+    lab = 10.5                                            # room for the spoke names around the radar
     r_mm = min(W - x_end - 2 * lab, H - 2 * lab + 2.0)
     with ff._print_size():
         fig = plt.figure(figsize=(W * MM, H * MM))
@@ -428,8 +429,8 @@ def panel_efg(ctx, ho, sib, ss, ph, out, width_mm=ROW_W, height_mm=EFG_H_MM):
     W, H = width_mm, height_mm
     yb, top = 13.0, 8.0
     hb = H - yb - top
-    xe, we, ge = 27.0, 31.0, 3.0
-    xf = xe + 2 * we + ge + 13.0
+    xe, we, ge = 26.0, 32.0, 3.0        # xe: longest dataset name (~24 mm at 5.2 pt) + tick pad
+    xf = xe + 2 * we + ge + 12.0
     gfg = 11.0
     wf = (W - xf - 1.0 - gfg) / 2
     xg = xf + wf + gfg
