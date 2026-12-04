@@ -116,7 +116,7 @@ def figure4(res, inp, paper_dir=None):
                        "efg_heldout_and_site_similarity"))
     _try("4ab", pp4.panel_ab, ctx, pr, ph, pab)
     _try("4cd", pp4.panel_cd, ctx, pr, pcd)
-    _try("4efg", pp4.panel_efg, ctx, f["ho"], f["ss"], pefg)
+    _try("4efg", pp4.panel_efg, ctx, f["ho"], f["sib"]["sibling"], pefg)
     base = pst.out_base("figure4", paper_dir)
     ps.compose_images([_png(pab), _png(pcd), _png(pefg)], base, layout=[[0], [1], [2]], letters="   ")
     return base
