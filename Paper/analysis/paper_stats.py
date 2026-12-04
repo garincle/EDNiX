@@ -295,8 +295,8 @@ def figure4(inp):
        e  held-out split-half test: runs chosen on half of the regions, measured on the
           other half (within-dataset run-to-run r, r with the other species), vs random
           runs of the same number (violins)
-       f  mean r between dataset profiles, same species (other site) / different species,
-          all runs, random runs, selected runs
+       f  gap: mean r between dataset profiles of the same species (other site) minus mean r
+          between species, all runs, random runs (violin), selected runs
        g  same on the residuals after regression on the LOSO consensus
     The amplitude ratio (former e) stays in the tables. a-d, f, g: 3D group maps (fig4_maps);
     e: per-run vectors (the objects the selection scores). Former panels in
