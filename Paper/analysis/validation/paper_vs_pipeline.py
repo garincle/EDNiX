@@ -207,7 +207,7 @@ def compare(old_root, new_paper):
     N = lambda f, n: opj(new_paper, f, "panels", n + ".png")
     fp = opj(gm, "fingerprint_tables.xlsx")
     # Figure 4
-    table("Fig 4a distances", P("Figure_4"), "a_distances", fp, "distances_all")
+    table("Fig 4b distances", P("Figure_4"), "b_distances", fp, "distances_all")
     lines("Fig 4b statistics", T("Figure_4"), opj(fig, "Fig5", "5b_intra_vs_inter_species.txt"),
           ("all runs:", "selected:"))
     table("Fig 4c distance matrix", P("Figure_4"), "c_distance_matrix", fp,

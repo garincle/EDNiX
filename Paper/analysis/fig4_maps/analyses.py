@@ -473,7 +473,7 @@ def site_similarity(ctx, ph):
     dataset's species (g; fs.resid, as siblings()). Gap = same - between, the statistic of the sibling test."""
     sp_ds, Cs = ctx.sp_of_ds, ph["Cs"]
 
-    def one(P):
+    def one(P, keep=None):
         out = {}
         for kind in ("raw", "res"):
             prof = P if kind == "raw" else {d: fs.resid(P[d], Cs[sp_ds[d]]) for d in P}
@@ -481,9 +481,13 @@ def site_similarity(ctx, ph):
             for a, b in itertools.combinations(sorted(prof), 2):
                 (same if sp_ds[a] == sp_ds[b] else betw).append(fs.corr(prof[a], prof[b]))
             out[kind] = (float(np.nanmean(same)), float(np.nanmean(betw)))
+            if keep is not None:
+                keep[kind] = (np.array(same), np.array(betw))
         return out
 
-    res = {"all runs": one(ph["P_all"]), "selected": one(ph["P_sel"])}
+    pairs = {"all runs": {}, "selected": {}}           # Fig. 4g dots: r of every dataset pair
+    res = {"all runs": one(ph["P_all"], pairs["all runs"]), "selected": one(ph["P_sel"], pairs["selected"]),
+           "pairs": pairs}
     draws = [one(P) for P in ph["draw_profiles"]]
     rows = []
     ctx.log(f"\n== site similarity (Fig. 4f/g): mean r same species / between species, {len(draws)} random draws")

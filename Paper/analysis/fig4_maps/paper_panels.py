@@ -155,14 +155,15 @@ def panel_e(am, out, width_mm=110, height_mm=46):
 
 
 # ── Figure 4 layout of 2026-12-04 (Clément): a+b, c+d, e+f+g, three rows of 183 mm ──────────────────────────────
-#   a  dataset radars grouped by species (order of the matrices), 4 columns, legend underneath
-#   b  K_mult of the all-runs maps (right of a)
-#   c  common profile (IQR across species) with the spoke names
-#   d  residual similarity matrix (unchanged)
-#   e  held-out split-half test, one row per dataset: violin = random draws of as many runs, dot = selected
-#   f  gap r same species (other site) - r different species, all runs and selected, violin = null of shuffled
-#      species labels (siblings())
-#   g  same on the residuals after regression on the LOSO consensus
+#   (flip of 2026-12-04 afternoon)
+#   a  K_mult of the all-runs maps (left), legend of b underneath
+#   b  dataset radars grouped by species (order of the matrices), 4 columns, all runs dashed / selected in colour;
+#      below them, without a letter, the common profile (IQR across species) with the spoke names
+#   c  residual similarity matrix (left of the common profile)
+#   d  held-out split-half test, one row per dataset: violin = random draws of as many runs, dot = selected
+#   e  gap r same species (other site) - r different species, profiles and residuals, all runs and selected,
+#      violin = null of shuffled species labels (siblings())
+#   f  grouped bars r same / different species, all runs and selected (does the selection erase the differences?)
 ROW_W = 183.0
 EFG_H_MM = 74.0                          # e/f/g row height (was 66)
 A_COLS, A_CELL, A_STEP = 4, 30.5, 1.10   # a: radar = 0.92 cell (28 mm), rows 1.10 cell apart
@@ -186,14 +187,51 @@ def _letter(fig, letter, x_mm, y_mm, W, H):
     fig.text(x_mm / W, y_mm / H, letter, fontsize=ps.PANEL_LABEL_SIZE, fontweight="bold", va="top", ha="left")
 
 
-def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
-    """a (dataset radars by species, 4 columns) and b (K_mult) on its right; the legend of a sits under b
-    (Clément 2026-12-04 afternoon: no empty band under the radars, the figure must fit a portrait page)."""
+def _radar_all_sel(ax, P, Psel, k):
+    """Radar of dataset k (Clément 2026-12-04): all-runs profile dashed, selected-runs profile in the species
+    colour; title r(all) / r(sel) = r of each profile with its leave-one-species-out consensus."""
+    from Paper.analysis.fmri_fingerprints import fingerprints as ff
+    r, v, _ = P["pairs"][k]
+    order = P["order"]
+    th = ff._spider_axes(ax, P["labels"], P["rlim"], P["excluded"], show_labels=False, regions=P["regions"])
+    ax.set_yticklabels([])
+    col = ff._color(r.species)
+    t, a = ff._close(th, v[order])
+    ax.plot(t, a, color="0.25", ls=(0, (2.5, 1.5)), lw=0.6, zorder=3)
+    sel = {x[0].label: x for x in Psel["pairs"]} if Psel else {}
+    txt = f"r(all) {r.r_consensus:.2f}"
+    if r.label in sel:
+        rs, vs, _ = sel[r.label]
+        _, b = ff._close(th, vs[order])
+        ax.fill(t, b, color=col, alpha=0.15, lw=0, zorder=2)
+        ax.plot(t, b, color=col, lw=0.9, zorder=4)
+        txt += f" \u00b7 r(sel) {rs.r_consensus:.2f}"
+    ax.set_title(f"{ff.pretty_label(r.label)}\n{txt}", fontsize=5, color=ff._tcolor(r.species), pad=1.5)
+
+
+def _a_handles(n_sp):
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
     from Paper.analysis.fmri_fingerprints import figure4_panels as f4
+    return [Line2D([], [], color="black", lw=1.0, label="common profile (b, below)"),
+            Line2D([], [], ls="", marker="o", ms=3, color=f4.Q80_COLOR, label="80th percentile values"),
+            Line2D([], [], ls="", marker="o", ms=3, color=f4.Q20_COLOR, label="20th percentile values"),
+            Patch(facecolor="0.55", alpha=0.35, lw=0, label=f"IQR across species (n = {n_sp})"),
+            Line2D([], [], color="0.25", lw=0.6, ls=(0, (2.5, 1.5)), label="dataset, all runs"),
+            Line2D([], [], color="0.4", lw=0.9, label="dataset, selected runs (species colour)"),
+            Line2D([], [], ls="", label="r: with the leave-one-species-out consensus")]
+
+
+def panel_ab(ctx, pr, ph, out, width_mm=ROW_W, pr_sel=None):
+    """Clément 2026-12-04 (flip): a = K_mult on the left, b = dataset radars by species on the right (4 columns,
+    all runs dashed, selected in colour); the legend of b sits under a (the figure fits a portrait page)."""
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     P = _fig4a_P(ctx, pr)
     if P is None:
         return None
+    Psel = _fig4a_P(ctx, pr_sel) if pr_sel is not None else None
+    if Psel is not None:                                   # one radial range for both profiles
+        P = dict(P, rlim=(min(P["rlim"][0], Psel["rlim"][0]), max(P["rlim"][1], Psel["rlim"][1])))
     n = len(P["pairs"])
     nrows = int(np.ceil(n / A_COLS))
     side, step, top = A_CELL * 0.92, A_CELL * A_STEP, 4.0
@@ -201,49 +239,50 @@ def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
     W = width_mm
     with ff._print_size():
         fig = plt.figure(figsize=(W * MM, H * MM))
+        x0 = W - A_COLS * A_CELL                          # radars (b) on the right, K_mult (a) on the left
         for k in range(n):
             i, j = divmod(k, A_COLS)
-            ax = fig.add_axes([(j * A_CELL + (A_CELL - side) / 2) / W, (H - top - (i + 1) * step + 0.8) / H,
+            ax = fig.add_axes([(x0 + j * A_CELL + (A_CELL - side) / 2) / W, (H - top - (i + 1) * step + 0.8) / H,
                                side / W, side / H], projection="polar")
-            f4.fig4a_dataset_radar(ax, P, k)
-        xb = A_COLS * A_CELL + 11.0
-        leg_h = 15.0                                      # 6 legend lines of a, one column, under b
-        fig.legend(handles=f4.fig4a_handles(P["n_sp"]), loc="lower left", ncol=1, fontsize=5, frameon=False,
-                   bbox_to_anchor=((xb - 10.0) / W, 0.3 / H), handlelength=1.8, labelspacing=0.35,
-                   borderaxespad=0.0)
-        yb0 = leg_h + 12.0                                # legend + x tick labels + 2-line x label of b
+            _radar_all_sel(ax, P, Psel, k)
+        xa = 10.0
+        leg_h = 17.0                                      # 7 legend lines of b, one column, under a
+        fig.legend(handles=_a_handles(P["n_sp"]), loc="lower left", ncol=1, fontsize=5, frameon=False,
+                   bbox_to_anchor=(0.5 / W, 0.3 / H), handlelength=1.8, labelspacing=0.35, borderaxespad=0.0)
+        yb0 = leg_h + 12.0                                # legend + x tick labels + 2-line x label of a
         hb = H - top - 4.0 - yb0
-        axb = fig.add_axes([xb / W, yb0 / H, (W - xb - 1.0) / W, hb / H])
+        axb = fig.add_axes([xa / W, yb0 / H, (x0 - xa - 4.0) / W, hb / H])
         _hist_b(axb, ph, line_step=0.05)
         axb.set_xlabel("Multivariate K\n(null: species permuted on the tree)")
         _letter(fig, "a", 0.0, H, W, H)
-        _letter(fig, "b", xb - 9.0, H, W, H)
+        _letter(fig, "b", x0 - 2.0, H, W, H)
         return ff4._save(fig, out)
 
 
 def panel_cd(ctx, pr, out, width_mm=ROW_W, side=CD_SIDE_MM, height_mm=CD_H_MM):
-    """c (common profile, spoke names) and d (residual similarity, as panel_bc's matrix). The matrix fills the
-    row height (side = height - colour strip - margin), the radar takes the rest of the width."""
+    """Clément 2026-12-04 (flip): c = residual similarity matrix on the left (names, matrix filling the row
+    height, colour bar), the common profile (LOSO radar, spoke names) on the right, under the radars of b, without
+    a letter (part of b)."""
     from Paper.analysis.fmri_fingerprints import figure4_panels as f4
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     P = _fig4a_P(ctx, pr)
     W, H = width_mm, height_mm
     cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 31.0
-    xm = W - cbar_lab - cbar_w - cbar_gap - side
+    xm = names + 1.0
+    x_end = xm + side + cbar_gap + cbar_w + cbar_lab + 4.0   # right edge of the colour bar label "r" + margin
     ym = 1.0
     lab = 11.5                                            # room for the spoke names around the radar
-    r_mm = min(xm - names - 2 * lab, H - 2 * lab + 2.0)
+    r_mm = min(W - x_end - 2 * lab, H - 2 * lab + 2.0)
     with ff._print_size():
         fig = plt.figure(figsize=(W * MM, H * MM))
-        if P is not None:
-            x_r = (xm - names - r_mm) / 2
-            bax = fig.add_axes([x_r / W, (H - r_mm) / 2 / H, r_mm / W, r_mm / H], projection="polar")
-            f4.fig4a_common_radar(bax, P)
         ax = fig.add_axes([xm / W, ym / H, side / W, side / H])
         cax = fig.add_axes([(xm + side + cbar_gap) / W, ym / H, cbar_w / W, side / H])
         f4._matrix_r(ax, cax, pr["D_res"], ctx.c["species_of_label"], diverging=True, frame=True, top_labels=False)
+        if P is not None:
+            x_r = x_end + (W - x_end - r_mm) / 2
+            bax = fig.add_axes([x_r / W, (H - r_mm) / 2 / H, r_mm / W, r_mm / H], projection="polar")
+            f4.fig4a_common_radar(bax, P)
         _letter(fig, "c", 0.0, H, W, H)
-        _letter(fig, "d", xm - names, H, W, H)
         return ff4._save(fig, out)
 
 
@@ -276,8 +315,8 @@ def _heldout_forest(axes, ho, sol):
     pdt = ho["per_dataset"].set_index("dataset")
     labels = fsp._labels_sorted(list(pdt.index), sol)
     y = np.arange(len(labels))[::-1]
-    titles = ("Runs agree with\neach other (run-run r)",
-              "Dataset agrees with\nother species (r LOSO)")
+    titles = ("run-run r\n(held-out regions)",       # Clément 2026-12-04: no panel titles, the x label says it
+              "r with the LOSO target\n(held-out regions)")
     for g, (ax, (m, _), title) in enumerate(zip(axes, MEASURES, titles)):
         for yi, lab in zip(y, labels):
             draws = ho["random_draws"][lab][:, g]
@@ -289,8 +328,7 @@ def _heldout_forest(axes, ho, sol):
         ax.set_yticks(y)
         ax.set_yticklabels([ff.pretty_label(lab) for lab in labels] if g == 0 else [], fontsize=FS - 0.3)
         ax.set_ylim(-0.7, len(labels) - 0.3)
-        ax.set_title(title, fontsize=FS - 0.3, loc="left")
-        ax.set_xlabel("r on regions not used\nby the selection", fontsize=FS - 0.3)
+        ax.set_xlabel(title, fontsize=FS - 0.3)
         o = ho[m]
         ax.text(0.98, 0.02, f"{o['n_improved']}/{len(labels)} improved\n{ff4._ptxt(o['p_size'])}",
                 transform=ax.transAxes, ha="right", va="bottom", fontsize=FS - 0.5, bbox=ff4._BOX)
@@ -325,53 +363,68 @@ def _site_axis_both(ax, sib):
     ax.set_xticklabels(xl, fontsize=FS - 0.6)
     ax.set_xlim(-0.6, 4.1)
     ax.set_ylabel("r same species (other site)\n\u2212 r different species")
-    ax.set_title("Same species recognised across\nsites (grey: species shuffled)", fontsize=FS - 0.2, loc="left")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(facecolor=GREY, alpha=0.45, lw=0, label="null: species shuffled")], loc="upper left",
+              fontsize=FS - 0.9, frameon=False, handlelength=1.2, borderaxespad=0.2)
 
 
-def _erosion_axis(ax, ctx, ph, ss):
-    """g (Clément 2026-12-04): does the selection, which pulls every dataset towards the consensus of the other
-    species, erase the species differences? Each dot = one pair of datasets, r of their raw profiles with all runs
-    (x) and with the selected runs (y); same species in the species colour, different species grey. The selection
-    raises every r (dots above the identity line) but same-species pairs stay above different-species pairs.
-    Text: gap all -> selected, random runs of the same size, and the one-sided erosion P (selected gap lower than
-    random runs)."""
-    import itertools
-    from Paper.analysis.fmri_fingerprints import supp_panels as fsp
-    from Paper.analysis.fig4_maps import stats as fs
-    sp = ctx.sp_of_ds
-    pa, psel = ph["P_all"], ph["P_sel"]
-    xs, ys = [], []
-    for a, b in itertools.combinations(sorted(set(pa) & set(psel)), 2):
-        x, y = fs.corr(pa[a], pa[b]), fs.corr(psel[a], psel[b])
-        same = sp[a] == sp[b]
-        xs.append(x)
-        ys.append(y)
-        ax.plot([x], [y], "o", ms=2.8 if same else 2.0, color=fsp._tcol(sp[a]) if same else "0.70",
-                mec="white" if same else "none", mew=0.3, zorder=3 if same else 2)
-    lo = min(np.nanmin(xs), np.nanmin(ys))
-    lo = np.floor(lo * 10) / 10 - 0.05
-    ax.plot([lo, 1], [lo, 1], color="0.6", lw=0.5, ls=(0, (2, 1.5)), zorder=1)
-    ax.set_xlim(lo, 1)
-    ax.set_ylim(lo, 1)
-    ga = ss["all runs"]["raw"][0] - ss["all runs"]["raw"][1]
-    gs = ss["selected"]["raw"][0] - ss["selected"]["raw"][1]
-    rnd = np.asarray(ss[("random", "raw")]["gap"], float)
+def _erosion_axis(ax, ss, kind="raw"):
+    """g (Clément 2026-12-04, option B): does the selection, which pulls every dataset towards the consensus of
+    the other species, erase the species differences? Grouped bars = mean r between dataset profiles of the same
+    species (other site, dark) and of different species (grey), all runs and selected; dots under the bars = the
+    dataset pairs; bracket = gap. Both bars rise (selection homogenises), the gap stays. Text: gap of random runs
+    of the same size (median [5-95 %]) and one-sided erosion P (selected gap lower than random runs)."""
+    from matplotlib.patches import Patch
+    from matplotlib.lines import Line2D
+    rng = np.random.default_rng(0)
+    w, cols = 0.38, (INK, GREY)
+    tops = []
+    for x, pool in ((0, "all runs"), (1, "selected")):
+        means = ss[pool][kind]
+        pairs = ss["pairs"][pool][kind]
+        for k in range(2):
+            xc = x + (k - 0.5) * w
+            vals = np.asarray(pairs[k], float)
+            ax.scatter(xc + rng.uniform(-0.28, 0.28, vals.size) * w, vals, s=2.5, color=cols[k], alpha=0.8,
+                       lw=0, zorder=2)
+            ax.bar(xc, means[k], w * 0.92, color=cols[k], alpha=0.40, edgecolor=cols[k], lw=0.6, zorder=3)
+            tops.append(np.nanmax(np.r_[vals, means[k]]))
+    vmax = max(tops)
+    allv = np.concatenate([np.asarray(ss["pairs"][p][kind][k], float) for p in ("all runs", "selected")
+                           for k in range(2)])
+    vmin = min(0.0, float(np.nanmin(allv)))
+    span = vmax - vmin
+    for x, pool, col in ((0, "all runs", INK), (1, "selected", RED)):
+        s_, b_ = ss[pool][kind]
+        yb = vmax + 0.05 * span
+        ax.plot([x - w / 2, x - w / 2, x + w / 2, x + w / 2], [yb - 0.02 * span, yb, yb, yb - 0.02 * span],
+                color="0.3", lw=0.5)
+        ax.text(x, yb + 0.01 * span, f"gap {s_ - b_:+.2f}", ha="center", va="bottom", fontsize=FS - 0.8,
+                color=col)
+    rnd = np.asarray(ss[("random", kind)]["gap"], float)
+    gs = ss["selected"][kind][0] - ss["selected"][kind][1]
     p_ero = (1 + int(np.sum(rnd <= gs))) / (len(rnd) + 1)
-    ax.text(0.97, 0.03, f"gap {ga:+.2f} \u2192 {gs:+.2f}\nrandom runs {np.median(rnd):+.2f}\n"
-            f"erosion vs random: {ff4._ptxt(p_ero)}", transform=ax.transAxes, ha="right", va="bottom",
-            fontsize=FS - 0.9, bbox=ff4._BOX, linespacing=1.1)
-    ax.text(0.03, 0.97, "\u25cf same species (colour)", transform=ax.transAxes, ha="left", va="top",
-            fontsize=FS - 0.9, color="0.25")
-    ax.text(0.03, 0.90, "\u25cf different species", transform=ax.transAxes, ha="left", va="top",
-            fontsize=FS - 0.9, color="0.62")
-    ax.set_xlabel("r between datasets, all runs", fontsize=FS - 0.3)
-    ax.set_ylabel("r, selected runs", fontsize=FS - 0.3, labelpad=1.0)
-    ax.set_title("Selection keeps the\nspecies differences", fontsize=FS - 0.2, loc="left")
+    ax.set_ylim(vmin - (0.25 * span if vmin < 0 else 0.30 * span), vmax + 0.62 * span)
+    ax.axhline(0, color="0.6", lw=0.5, zorder=1)
+    ax.text(0.03, 0.02, f"gap, random runs {np.median(rnd):+.2f} "
+            f"[{np.percentile(rnd, 5):+.2f}, {np.percentile(rnd, 95):+.2f}]\n"
+            f"selected lower than random: {ff4._ptxt(p_ero)}", transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=FS - 1.0, color="0.35", linespacing=1.1)
+    ax.legend(handles=[Patch(facecolor=INK, alpha=0.4, edgecolor=INK, lw=0.6, label="same species (other site)"),
+                       Patch(facecolor=GREY, alpha=0.4, edgecolor=GREY, lw=0.6, label="different species"),
+                       Line2D([], [], ls="", marker="o", ms=1.8, color="0.4", label="dataset pairs")],
+              loc="upper left", fontsize=FS - 0.9, frameon=False, handlelength=1.2, borderaxespad=0.2,
+              labelspacing=0.25)
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(["all runs", "selected"], fontsize=FS - 0.4)
+    ax.set_xlim(-0.55, 1.55)
+    ax.set_ylabel("r between dataset profiles", fontsize=FS - 0.3, labelpad=1.0)
 
 
 def panel_efg(ctx, ho, sib, ss, ph, out, width_mm=ROW_W, height_mm=EFG_H_MM):
     """e held-out split-half forest plot; f reproducibility across sites (profiles and residuals vs the
-    shuffled-species null); g pairwise r all runs vs selected (does the selection erase the species differences?)."""
+    shuffled-species null); g grouped bars r same / different species, all runs and selected, dots = dataset
+    pairs (does the selection erase the species differences?). ph kept in the signature for the caller."""
     W, H = width_mm, height_mm
     yb, top = 13.0, 8.0
     hb = H - yb - top
@@ -388,8 +441,8 @@ def panel_efg(ctx, ho, sib, ss, ph, out, width_mm=ROW_W, height_mm=EFG_H_MM):
         axf = fig.add_axes([xf / W, yb / H, wf / W, hb / H])
         axg = fig.add_axes([xg / W, yb / H, wf / W, hb / H])
         _site_axis_both(axf, sib)
-        _erosion_axis(axg, ctx, ph, ss)
-        for letter, x in (("e", 0.0), ("f", xf - 12.0), ("g", xg - 10.0)):
+        _erosion_axis(axg, ss)
+        for letter, x in (("d", 0.0), ("e", xf - 12.0), ("f", xg - 10.0)):
             _letter(fig, letter, x, H, W, H)
         return ff4._save(fig, out)
 

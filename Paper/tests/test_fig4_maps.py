@@ -128,7 +128,7 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     assert np.isfinite(dk["all"][0]) and dk["random"].shape == (4,)
     assert np.isfinite(f["am"]["ratio"]["selected"])
     sheets = pd.read_excel(os.path.join(out, "Figure_4", "Figure_4_stats.xlsx"), sheet_name=None)
-    assert {"b_phylogeny", "d_sibling", "e_heldout_per_dataset", "fg_site_similarity",
+    assert {"a_phylogeny", "e_sibling", "d_heldout_per_dataset", "ef_site_similarity",
             "amplitude_ratio"} <= set(sheets)
     # f / g: same-species gap of the all-runs profiles equals the sibling-test gap (same statistic)
     ss = f["ss"]

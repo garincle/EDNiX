@@ -105,16 +105,16 @@ FIG4_A_COLS = "auto"                 # a: dataset radars wrap around the large o
 
 
 def figure4(res, inp, paper_dir=None):
-    """Layout of 2026-12-04 (Clément), three rows drawn at 183 mm, letters drawn in the rows:
-    a dataset radars by species + b phylogenetic signal; c common profile + d residual similarity;
-    e held-out split-half test (violins) + f / g similarity of the sites (profiles / LOSO residuals)."""
+    """Layout of 2026-12-04 afternoon (Clément), three rows drawn at 183 mm, letters drawn in the rows:
+    a phylogenetic signal + b dataset radars (all vs selected); c residual similarity + common profile (part of b);
+    d held-out split-half test (violins) + e reproducibility across sites + f selection keeps the species gap."""
     from Paper.analysis.fig4_maps import paper_panels as pp4
     f = res["draw"]
     ctx, ph, pr = f["ctx"], f["ph"], f["pr"]
     pab, pcd, pefg = (_panel("figure4", n, paper_dir) for n in
                       ("ab_datasets_and_phylogenetic_signal", "cd_common_profile_and_similarity",
                        "efg_heldout_and_site_similarity"))
-    _try("4ab", pp4.panel_ab, ctx, pr, ph, pab)
+    _try("4ab", pp4.panel_ab, ctx, pr, ph, pab, pr_sel=f.get("pr_sel"))
     _try("4cd", pp4.panel_cd, ctx, pr, pcd)
     _try("4efg", pp4.panel_efg, ctx, f["ho"], f["sib"]["sibling"], f["ss"], f["ph"], pefg)
     base = pst.out_base("figure4", paper_dir)
