@@ -495,13 +495,19 @@ def site_similarity(ctx, ph):
         for g in ("all runs", "selected"):
             s_, b_ = res[g][kind]
             p = fs.p_high(gaps, s_ - b_) if g == "selected" else np.nan
+            # erosion test (Clément 2026-12-04): does the selection, which pulls every dataset towards the
+            # consensus of the other species, erase the species contrast? one-sided low P vs random runs of the
+            # same size: small = selected gap below what random runs keep.
+            p_ero = (1 + int(np.sum(gaps <= s_ - b_))) / (len(gaps) + 1) if g == "selected" else np.nan
             rows.append(dict(analysis="site similarity", group=g, measure=kind, r_same=s_, r_between=b_,
                              gap=s_ - b_, random_gap_median=float(np.median(gaps)),
                              random_gap_p5=float(np.percentile(gaps, 5)),
-                             random_gap_p95=float(np.percentile(gaps, 95)), p_vs_random=p))
+                             random_gap_p95=float(np.percentile(gaps, 95)), p_vs_random=p,
+                             p_erosion_vs_random=p_ero))
             ctx.log(f"  {kind:<4}{g:<9} same {s_:+.3f}  between {b_:+.3f}  gap {s_ - b_:+.3f}"
                     + (f"  (random gap {np.median(gaps):+.3f} [{np.percentile(gaps, 5):+.3f}, "
-                       f"{np.percentile(gaps, 95):+.3f}], P {p:.3f})" if g == "selected" else ""))
+                       f"{np.percentile(gaps, 95):+.3f}], P {p:.3f}, erosion P_low {p_ero:.3f})"
+                       if g == "selected" else ""))
     res["table"] = pd.DataFrame(rows)
     return res
 
