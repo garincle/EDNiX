@@ -105,25 +105,20 @@ FIG4_A_COLS = "auto"                 # a: dataset radars wrap around the large o
 
 
 def figure4(res, inp, paper_dir=None):
-    """a common profile + every dataset over its LOSO consensus (all-runs 3D maps); b phylogenetic signal and
-    c residual similarity (one figure: bottom of c level with the x axis of b); d held-out split-half test of the
-    selection; e harmonisation (amplitude ratio)."""
-    from Paper.analysis.fig4_maps import figures as ff4
+    """Layout of 2026-12-04 (Clément), three rows drawn at 183 mm, letters drawn in the rows:
+    a dataset radars by species + b phylogenetic signal; c common profile + d residual similarity;
+    e held-out split-half test (violins) + f / g similarity of the sites (profiles / LOSO residuals)."""
     from Paper.analysis.fig4_maps import paper_panels as pp4
     f = res["draw"]
     ctx, ph, pr = f["ctx"], f["ph"], f["pr"]
-    pa, pbc, pd_, pe = (_panel("figure4", n, paper_dir) for n in
-                        ("a_common_profile_and_datasets", "bc_phylogenetic_signal_and_similarity",
-                         "d_heldout_split_half", "e_amplitude_harmonisation"))
-    _try("4a", ff4.fig4b, ctx, pr, pa, wrap_cols=FIG4_A_COLS)
-    _try("4bc", pp4.panel_bc, ph, ctx, pr, pbc)
-    _try("4d", pp4.panel_d, f["ho"], pd_)
-    _try("4e", pp4.panel_e, f["am"], pe)
+    pab, pcd, pefg = (_panel("figure4", n, paper_dir) for n in
+                      ("ab_datasets_and_phylogenetic_signal", "cd_common_profile_and_similarity",
+                       "efg_heldout_and_site_similarity"))
+    _try("4ab", pp4.panel_ab, ctx, pr, ph, pab)
+    _try("4cd", pp4.panel_cd, ctx, pr, pcd)
+    _try("4efg", pp4.panel_efg, ctx, f["ho"], f["ss"], pefg)
     base = pst.out_base("figure4", paper_dir)
-    # b and c carry their letters (drawn in panel_bc); the blank keeps d and e at their letters
-    ps.compose_images([_png(pa), _png(pbc), _png(pd_), _png(pe)], base,
-                      layout=[[0], [1], [2, 3]], letters="a de",
-                      letter_offsets_mm=[FIG4_LETTER_DX] * 4)
+    ps.compose_images([_png(pab), _png(pcd), _png(pefg)], base, layout=[[0], [1], [2]], letters="   ")
     return base
 
 

@@ -91,6 +91,76 @@ def _auto_wrap_cols(n, candidates=(5, 6, 4), block=2):
     return candidates[0]
 
 
+def fig4a_prepare(vecs, dist_df, species_of_label, common, order, region_mask, by_species=False):
+    """What the radars of panel a share: datasets (ranked by r with their LOSO consensus, or grouped by species in
+    the order of the matrices when by_species), z-scored dataset / consensus profiles, spoke labels and the common
+    radial range. None when no dataset has an r."""
+    rows = dist_df.dropna(subset=["r_consensus"]).sort_values("r_consensus", ascending=False)
+    if rows.empty:
+        return None
+    if by_species:
+        rank = {lab: k for k, lab in enumerate(fsp._labels_sorted(list(rows.label), species_of_label))}
+        rows = rows.assign(_k=rows.label.map(rank)).sort_values("_k").drop(columns="_k")
+    order = np.asarray(order)
+    mask = np.ones(len(common), bool) if region_mask is None else np.asarray(region_mask, bool)
+    glob_c, lo, hi, n_sp = _common_with_band(vecs, species_of_label)
+    pairs = []
+    for r in rows.itertuples():
+        ref, _ = ff._reference_for(vecs, species_of_label, "consensus", r.label, r.species, None)
+        pairs.append((r, fa._zscore_values(vecs[r.label]), fa._zscore_values(ref)))
+    allv = np.concatenate([x[np.isfinite(x)] for x in (glob_c, lo, hi)] +
+                          [np.r_[v[np.isfinite(v)], c[np.isfinite(c)]] for _, v, c in pairs])
+    return dict(pairs=pairs, order=order, common=common, glob_c=glob_c, lo=lo, hi=hi, n_sp=n_sp,
+                labels=[ff.short_region(common[i]) for i in order], regions=[common[i] for i in order],
+                excluded=[not mask[i] for i in order], rlim=(min(allv.min(), 0) - 0.3, allv.max() + 0.3))
+
+
+def fig4a_common_radar(bax, P):
+    """Large radar: common profile (black, points P80 red / P20 blue) over the IQR across species, spoke names."""
+    order, common = P["order"], P["common"]
+    theta = ff._spider_axes(bax, P["labels"], P["rlim"], P["excluded"], show_labels=True, regions=P["regions"])
+    t, a = ff._close(theta, P["lo"][order])
+    _, b = ff._close(theta, P["hi"][order])
+    bax.fill_between(t, a, b, color="0.55", alpha=0.35, lw=0, zorder=2)
+    _radar_curve(bax, theta, P["glob_c"], order, color="black", lw=1.0, zorder=3)
+    # Clément 2026-11-02: 80th percentile values red, 20th percentile values blue
+    chan = [str(common[i]).rpartition("|")[2].lower() for i in order]
+    for t_ in bax.texts:
+        lab = t_.get_text().rstrip("*")
+        if lab.endswith("P80"):
+            t_.set_color(Q80_COLOR)
+        elif lab.endswith("P20"):
+            t_.set_color(Q20_COLOR)
+    pc = [Q80_COLOR if c == "q80" else Q20_COLOR if c == "q20" else "black" for c in chan]
+    bax.scatter(theta, P["glob_c"][order], s=6, c=pc, edgecolors="white", linewidths=0.3, zorder=5)
+    bax.tick_params(axis="y", labelsize=4)
+
+
+def fig4a_dataset_radar(ax, P, k):
+    """Small radar of dataset k of P['pairs']: its profile (species colour) over its LOSO consensus (dashed)."""
+    r, v, c = P["pairs"][k]
+    order = P["order"]
+    th = ff._spider_axes(ax, P["labels"], P["rlim"], P["excluded"], show_labels=False, regions=P["regions"])
+    ax.set_yticklabels([])
+    t, a = ff._close(th, v[order])
+    _, b = ff._close(th, c[order])
+    col = ff._color(r.species)
+    ax.fill_between(t, a, b, where=a > b, interpolate=True, color=col, alpha=0.25, lw=0)
+    ax.plot(t, b, color="black", ls=(0, (2.5, 1.5)), lw=0.6)
+    ax.plot(t, a, color=col, lw=0.8)
+    ax.set_title(f"{ff.pretty_label(r.label)}\nr = {r.r_consensus:.2f}", fontsize=5,
+                 color=ff._tcolor(r.species), pad=1.5)
+
+
+def fig4a_handles(n_sp):
+    return [Line2D([], [], color="black", lw=1.0, label="common profile"),
+            Line2D([], [], ls="", marker="o", ms=3, color=Q80_COLOR, label="80th percentile values"),
+            Line2D([], [], ls="", marker="o", ms=3, color=Q20_COLOR, label="20th percentile values"),
+            Patch(facecolor="0.55", alpha=0.35, lw=0, label=f"IQR across species (n = {n_sp})"),
+            Line2D([], [], color="black", lw=0.6, ls=(0, (2.5, 1.5)), label="leave-one-species-out consensus"),
+            Line2D([], [], color="0.4", lw=0.8, label="dataset (species colour)")]
+
+
 def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_mask, out,
                          width_mm=183, big_mm=80, wrap_cols=None):
     """Panel a. vecs: {label: group fingerprint}; dist_df: ff.dataset_distances (column
@@ -102,25 +172,13 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     wrap_cols (Clément 2026-12-02, larger dataset radars): a grid of wrap_cols equal cells over the full width; the
     large radar fills the top-left 2 x 2 cells and the dataset radars wrap around it (side 0.78 cell: 28.5 mm with 5
     columns at 183 mm, was 20 mm), legend in the cell after the last dataset. wrap_cols='auto': 5 columns, or 6
-    (radars 23.8 mm) / 4 when 5 would leave one radar alone on the last row (_auto_wrap_cols)."""
-    rows = dist_df.dropna(subset=["r_consensus"]).sort_values("r_consensus", ascending=False)
-    if rows.empty:
+    (radars 23.8 mm) / 4 when 5 would leave one radar alone on the last row (_auto_wrap_cols).
+    2026-12-04: the paper figure draws a, b, c with fig4_maps.paper_panels.panel_ab / panel_cd (helpers
+    fig4a_prepare / fig4a_common_radar / fig4a_dataset_radar); this layout is kept for the other callers."""
+    P = fig4a_prepare(vecs, dist_df, species_of_label, common, order, region_mask)
+    if P is None:
         return None
-    order = np.asarray(order)
-    labels = [ff.short_region(common[i]) for i in order]
-    regions = [common[i] for i in order]
-    mask = np.ones(len(common), bool) if region_mask is None else np.asarray(region_mask, bool)
-    excluded = [not mask[i] for i in order]
-    glob_c, lo, hi, n_sp = _common_with_band(vecs, species_of_label)
-    pairs = []
-    for r in rows.itertuples():
-        ref, _ = ff._reference_for(vecs, species_of_label, "consensus", r.label, r.species, None)
-        pairs.append((r, fa._zscore_values(vecs[r.label]), fa._zscore_values(ref)))
-    allv = np.concatenate([x[np.isfinite(x)] for x in (glob_c, lo, hi)] +
-                          [np.r_[v[np.isfinite(v)], c[np.isfinite(c)]] for _, v, c in pairs])
-    rlim = (min(allv.min(), 0) - 0.3, allv.max() + 0.3)
-
-    n = len(pairs)
+    n = len(P["pairs"])
     if wrap_cols == "auto":
         wrap_cols = _auto_wrap_cols(n)
     if wrap_cols:
@@ -145,52 +203,18 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
         # large radar, square, with room for the spoke names
         bax = fig.add_axes([x_big / width_mm, y0 / H_mm, r_mm / width_mm, r_mm / H_mm],
                            projection="polar")
-        theta = ff._spider_axes(bax, labels, rlim, excluded, show_labels=True, regions=regions)
-        t, a = ff._close(theta, lo[order])
-        _, b = ff._close(theta, hi[order])
-        bax.fill_between(t, a, b, color="0.55", alpha=0.35, lw=0, zorder=2)
-        _radar_curve(bax, theta, glob_c, order, color="black", lw=1.0, zorder=3)
-        # Clément 2026-11-02: 80th percentile values red, 20th percentile values blue
-        chan = [str(common[i]).rpartition("|")[2].lower() for i in order]
-        for t_ in bax.texts:
-            lab = t_.get_text().rstrip("*")
-            if lab.endswith("P80"):
-                t_.set_color(Q80_COLOR)
-            elif lab.endswith("P20"):
-                t_.set_color(Q20_COLOR)
-        pc = [Q80_COLOR if c == "q80" else Q20_COLOR if c == "q20" else "black" for c in chan]
-        bax.scatter(theta, glob_c[order], s=6, c=pc, edgecolors="white", linewidths=0.3,
-                    zorder=5)
-        bax.tick_params(axis="y", labelsize=4)
+        fig4a_common_radar(bax, P)
         # small radars, best r first
         x0 = 0.0 if wrap_cols else big_mm + 3.0
         top = 0.0 if wrap_cols else (H_mm - nrows * step_y) / 2
-        for k, (r, v, c) in enumerate(pairs):
+        for k in range(n):
             i, j = cells[k] if wrap_cols else divmod(k, ncols)
             side = cell * (0.78 if wrap_cols else 0.80)
             ax = fig.add_axes([(x0 + j * cell + (cell - side) / 2) / width_mm,
                                1 - (top + (i + 1) * step_y - 0.8) / H_mm,
                                side / width_mm, side / H_mm], projection="polar")
-            th = ff._spider_axes(ax, labels, rlim, excluded, show_labels=False, regions=regions)
-            ax.set_yticklabels([])
-            t, a = ff._close(th, v[order])
-            _, b = ff._close(th, c[order])
-            col = ff._color(r.species)
-            ax.fill_between(t, a, b, where=a > b, interpolate=True, color=col, alpha=0.25, lw=0)
-            ax.plot(t, b, color="black", ls=(0, (2.5, 1.5)), lw=0.6)
-            ax.plot(t, a, color=col, lw=0.8)
-            ax.set_title(f"{ff.pretty_label(r.label)}\nr = {r.r_consensus:.2f}", fontsize=5,
-                         color=ff._tcolor(r.species), pad=1.5)
-        handles = [Line2D([], [], color="black", lw=1.0, label="common profile"),
-                   Line2D([], [], ls="", marker="o", ms=3, color=Q80_COLOR,
-                          label="80th percentile values"),
-                   Line2D([], [], ls="", marker="o", ms=3, color=Q20_COLOR,
-                          label="20th percentile values"),
-                   Patch(facecolor="0.55", alpha=0.35, lw=0,
-                         label=f"IQR across species (n = {n_sp})"),
-                   Line2D([], [], color="black", lw=0.6, ls=(0, (2.5, 1.5)),
-                          label="leave-one-species-out consensus"),
-                   Line2D([], [], color="0.4", lw=0.8, label="dataset (species colour)")]
+            fig4a_dataset_radar(ax, P, k)
+        handles = fig4a_handles(P["n_sp"])
         free = nrows * ncols - n
         if wrap_cols:
             i, j = cells[n]
