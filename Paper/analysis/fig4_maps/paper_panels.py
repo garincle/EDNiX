@@ -165,9 +165,9 @@ def panel_e(am, out, width_mm=110, height_mm=46):
 #      violin = null of shuffled species labels (siblings())
 #   f  grouped bars r same / different species, all runs and selected (does the selection erase the differences?)
 ROW_W = 183.0
-EFG_H_MM = 70.0                          # d/e/f row height
+EFG_H_MM = 69.0                          # d/e/f row height
 A_COLS, A_CELL, A_STEP = 4, 30.5, 1.10   # a: radar = 0.92 cell (28 mm), rows 1.10 cell apart
-CD_SIDE_MM, CD_H_MM = 66.0, 77.0          # c/d row: matrix side, row height (was 56 / 84: empty band around d)
+CD_SIDE_MM, CD_H_MM = 65.0, 75.0          # c/d row: matrix side, row height (was 56 / 84: empty band around d)
 
 
 def _fig4a_P(ctx, pr):
@@ -181,6 +181,12 @@ def _fig4a_P(ctx, pr):
              else np.arange(len(common)))
     return f4.fig4a_prepare(pr["vecs"], pr["dist"], c["species_of_label"], common, order,
                             c.get("region_mask"), by_species=True)
+
+
+def _wrap_name(txt):
+    """Fig 4 c/d (Clément 2026-12-04): the longest dataset name on two lines, so that the matrix and the
+    split-half rows can move left: 'Macaque BenHamedAnesth' -> 'Macaque BenHamed' / '(anaesth.)'."""
+    return txt.replace("Anesth", "\n(anaesth.)") if txt.endswith("Anesth") else txt
 
 
 def _letter(fig, letter, x_mm, y_mm, W, H):
@@ -268,7 +274,7 @@ def panel_cd(ctx, pr, out, width_mm=ROW_W, side=CD_SIDE_MM, height_mm=CD_H_MM):
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     P = _fig4a_P(ctx, pr)
     W, H = width_mm, height_mm
-    cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 24.5     # names: longest dataset name 22.4 mm at 4.8 pt
+    cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 17.5     # names: 'Macaque ZhuGarin' 15.3 mm at 4.8 pt
     xm = names + 1.0
     x_end = xm + side + cbar_gap + cbar_w + cbar_lab + 4.0   # right edge of the colour bar label "r" + margin
     ym = 1.0
@@ -279,6 +285,12 @@ def panel_cd(ctx, pr, out, width_mm=ROW_W, side=CD_SIDE_MM, height_mm=CD_H_MM):
         ax = fig.add_axes([xm / W, ym / H, side / W, side / H])
         cax = fig.add_axes([(xm + side + cbar_gap) / W, ym / H, cbar_w / W, side / H])
         f4._matrix_r(ax, cax, pr["D_res"], ctx.c["species_of_label"], diverging=True, frame=True, top_labels=False)
+        old = ax.get_yticklabels()
+        cols = [t.get_color() for t in old]
+        ax.set_yticklabels([_wrap_name(t.get_text()) for t in old], fontsize=old[0].get_fontsize() if old else 4.8,
+                           linespacing=0.9)
+        for t, c in zip(ax.get_yticklabels(), cols):
+            t.set_color(c)
         if P is not None:
             x_r = x_end + (W - x_end - r_mm) / 2
             bax = fig.add_axes([x_r / W, (H - r_mm) / 2 / H, r_mm / W, r_mm / H], projection="polar")
@@ -327,7 +339,8 @@ def _heldout_forest(axes, ho, sol):
             ax.plot([sel], [yi], marker="o", ms=3.0, color=fsp._tcol(pdt.loc[lab, "species"]), mec="white",
                     mew=0.3, zorder=3, alpha=1.0 if above else 0.45)
         ax.set_yticks(y)
-        ax.set_yticklabels([ff.pretty_label(lab) for lab in labels] if g == 0 else [], fontsize=FS - 0.3)
+        ax.set_yticklabels([_wrap_name(ff.pretty_label(lab)) for lab in labels] if g == 0 else [],
+                           fontsize=FS - 0.3, linespacing=0.9)
         ax.set_ylim(-0.7, len(labels) - 0.3)
         ax.set_xlabel(title, fontsize=FS - 0.3)
         o = ho[m]
@@ -429,7 +442,7 @@ def panel_efg(ctx, ho, sib, ss, ph, out, width_mm=ROW_W, height_mm=EFG_H_MM):
     W, H = width_mm, height_mm
     yb, top = 13.0, 8.0
     hb = H - yb - top
-    xe, we, ge = 26.0, 32.0, 3.0        # xe: longest dataset name (~24 mm at 5.2 pt) + tick pad
+    xe, we, ge = 19.0, 34.0, 3.0        # xe: longest one-line name ('Macaque BenHamed' 16.5 mm at 5.2 pt) + pad
     xf = xe + 2 * we + ge + 12.0
     gfg = 11.0
     wf = (W - xf - 1.0 - gfg) / 2
