@@ -12,6 +12,7 @@ size control: (1 + #null >= observed) / (n + 1) against random draws of as many 
 per dataset as selected (selected) or against random partitions of each dataset into
 bins of the same sizes (noise bins). Seeds are fixed, the analysis is deterministic.
 """
+import itertools
 import os
 import time
 
@@ -465,6 +466,46 @@ def dataset_leaf_k(ctx, ph, n_perm=9999, eps=EPS_MYA):
     return dict(res=out, eps=tuple(eps), table=pd.DataFrame(rows))
 
 
+def site_similarity(ctx, ph):
+    """Fig. 4f/g: mean r between dataset profiles of the SAME species (other site) and between datasets of
+    DIFFERENT species, for the all-runs, selected and random-run 3D-map profiles (ph['draw_profiles']: the same
+    random draws as the phylogeny), raw profiles (f) and residuals after regression on the LOSO consensus of the
+    dataset's species (g; fs.resid, as siblings()). Gap = same - between, the statistic of the sibling test."""
+    sp_ds, Cs = ctx.sp_of_ds, ph["Cs"]
+
+    def one(P):
+        out = {}
+        for kind in ("raw", "res"):
+            prof = P if kind == "raw" else {d: fs.resid(P[d], Cs[sp_ds[d]]) for d in P}
+            same, betw = [], []
+            for a, b in itertools.combinations(sorted(prof), 2):
+                (same if sp_ds[a] == sp_ds[b] else betw).append(fs.corr(prof[a], prof[b]))
+            out[kind] = (float(np.nanmean(same)), float(np.nanmean(betw)))
+        return out
+
+    res = {"all runs": one(ph["P_all"]), "selected": one(ph["P_sel"])}
+    draws = [one(P) for P in ph["draw_profiles"]]
+    rows = []
+    ctx.log(f"\n== site similarity (Fig. 4f/g): mean r same species / between species, {len(draws)} random draws")
+    for kind in ("raw", "res"):
+        rs = np.array([x[kind][0] for x in draws])
+        rb = np.array([x[kind][1] for x in draws])
+        gaps = rs - rb
+        res[("random", kind)] = dict(same=rs, between=rb, gap=gaps)
+        for g in ("all runs", "selected"):
+            s_, b_ = res[g][kind]
+            p = fs.p_high(gaps, s_ - b_) if g == "selected" else np.nan
+            rows.append(dict(analysis="site similarity", group=g, measure=kind, r_same=s_, r_between=b_,
+                             gap=s_ - b_, random_gap_median=float(np.median(gaps)),
+                             random_gap_p5=float(np.percentile(gaps, 5)),
+                             random_gap_p95=float(np.percentile(gaps, 95)), p_vs_random=p))
+            ctx.log(f"  {kind:<4}{g:<9} same {s_:+.3f}  between {b_:+.3f}  gap {s_ - b_:+.3f}"
+                    + (f"  (random gap {np.median(gaps):+.3f} [{np.percentile(gaps, 5):+.3f}, "
+                       f"{np.percentile(gaps, 95):+.3f}], P {p:.3f})" if g == "selected" else ""))
+    res["table"] = pd.DataFrame(rows)
+    return res
+
+
 def siblings(ctx, ph, n_perm=9999):
     """Reproducibility across sites: sibling hits (datasets whose most similar other
     dataset is of their own species) and the gap r same species - r between species,
@@ -599,4 +640,6 @@ def heldout_split(ctx, n_splits=50, n_draws=200):
                         conv_selected=sel_m[j, 1]))
     out["per_dataset"] = pd.DataFrame(per)
     out["table"] = pd.DataFrame(rows_t)
+    # per dataset: the n_draws random draws (each averaged over the splits), columns rel, conv -- violins of Fig. 4e
+    out["random_draws"] = {ctx.labels[d]: rnd_m[:, j, :].copy() for j, d in enumerate(sets)}
     return out

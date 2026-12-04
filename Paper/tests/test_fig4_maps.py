@@ -113,8 +113,8 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
         assert figs.get(sec), sec
         for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
             assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)
-    for p in ("a_common_profile_and_datasets", "bc_phylogenetic_signal_and_similarity",
-              "d_heldout_split_half", "e_amplitude_harmonisation"):
+    for p in ("ab_datasets_and_phylogenetic_signal", "cd_common_profile_and_similarity",
+              "efg_heldout_and_site_similarity"):
         assert os.path.isfile(os.path.join(out, "Figure_4", "panels", p + ".png")), p
     f = inp.fig4()
     t = f["ph"]["table"]
@@ -128,7 +128,15 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     assert np.isfinite(dk["all"][0]) and dk["random"].shape == (4,)
     assert np.isfinite(f["am"]["ratio"]["selected"])
     sheets = pd.read_excel(os.path.join(out, "Figure_4", "Figure_4_stats.xlsx"), sheet_name=None)
-    assert {"b_phylogeny", "c_sibling", "d_heldout_per_dataset", "e_amplitude_ratio"} <= set(sheets)
+    assert {"b_phylogeny", "d_sibling", "e_heldout_per_dataset", "fg_site_similarity",
+            "amplitude_ratio"} <= set(sheets)
+    # f / g: same-species gap of the all-runs profiles equals the sibling-test gap (same statistic)
+    ss = f["ss"]
+    for kind in ("raw", "res"):
+        s_, b_ = ss["all runs"][kind]
+        assert abs((s_ - b_) - f["sib"]["sibling"][("all runs", kind)]["gap"]) < 1e-9
+        assert ss[("random", kind)]["gap"].shape == (4,)
+    assert all(v.shape == (30, 2) for v in f["ho"]["random_draws"].values())
     # held-out split-half: runs chosen on half of the regions (P80+P20 together), measured
     # on the other half. The synthetic selection = least noisy runs, and the LOSO score on
     # half A also prefers them, so the within-dataset agreement on half B must rise.

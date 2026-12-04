@@ -183,7 +183,7 @@ class Inputs:
             n = FIG4_DRAWS
             ctx = fa4.Context(c, n_bins=1)
             ph = fa4.phylogeny(ctx, n)
-            return dict(ctx=ctx, ph=ph, pr=fa4.profiles(ctx, ph, FIG4_PROFILES),
+            return dict(ctx=ctx, ph=ph, pr=fa4.profiles(ctx, ph, FIG4_PROFILES), ss=fa4.site_similarity(ctx, ph),
                         dk=fa4.dataset_leaf_k(ctx, ph), sib=fa4.siblings(ctx, ph),
                         am=fa4.amplitude(ctx, FIG4_AMP_DRAWS),
                         ho=fa4.heldout_split(ctx, FIG4_HELDOUT_SPLITS, FIG4_HELDOUT_DRAWS))
@@ -287,27 +287,33 @@ def figure3(inp):
 def figure4(inp):
     """One message: retrosplenial connectivity follows a profile shared by mammals, its
     departures follow the phylogeny, and EDNiX measures them reproducibly across sites.
-       a  common profile + r of every dataset with its LOSO consensus (all-runs 3D maps)
+    Layout of 2026-12-04 (Clément):
+       a  every dataset over its LOSO consensus, grouped by species (all-runs 3D maps)
        b  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm.
-       c  dataset x dataset similarity of the residuals; sibling hits vs label shuffles
-       d  held-out split-half test: runs chosen on half of the regions, measured on the
+       c  common profile with the interquartile range across species
+       d  dataset x dataset similarity of the residuals; sibling hits vs label shuffles
+       e  held-out split-half test: runs chosen on half of the regions, measured on the
           other half (within-dataset run-to-run r, r with the other species), vs random
-          runs of the same number
-       e  amplitude ratio same / between species, selected vs random runs (harmonisation)
-    a-c and the ratio: 3D group maps (fig4_maps); d left: per-run vectors (the objects
-    the selection scores). Former panels in Paper/analysis/archive/fig4_exploration."""
+          runs of the same number (violins)
+       f  mean r between dataset profiles, same species (other site) / different species,
+          all runs, random runs, selected runs
+       g  same on the residuals after regression on the LOSO consensus
+    The amplitude ratio (former e) stays in the tables. a-d, f, g: 3D group maps (fig4_maps);
+    e: per-run vectors (the objects the selection scores). Former panels in
+    Paper/analysis/archive/fig4_exploration."""
     f = inp.fig4()
-    ctx, ph, pr, sib, am, ho = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"], f["ho"]
+    ctx, ph, pr, sib, am, ho, ss = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"], f["ho"], f["ss"]
     lines = list(ctx.log.lines)
     tables = dict(
         a_distances=pr["dist"],
         b_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
-        c_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
-        c_sibling=sib["table"],
-        d_heldout_summary=ho["table"],
-        d_heldout_per_dataset=ho["per_dataset"],
-        e_amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
-        e_amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
+        d_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
+        d_sibling=sib["table"],
+        e_heldout_summary=ho["table"],
+        e_heldout_per_dataset=ho["per_dataset"],
+        fg_site_similarity=ss["table"],
+        amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
+        amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
     return dict(tables=tables, lines=lines, draw=f)
 
 
