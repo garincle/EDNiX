@@ -160,7 +160,7 @@ def panel_e(am, out, width_mm=110, height_mm=46):
 #   c  common profile (IQR across species) with the spoke names
 #   d  residual similarity matrix (unchanged)
 #   e  held-out split-half test, one row per dataset: violin = random draws of as many runs, dot = selected
-#   f  r between dataset profiles, same species (other site) / different species: all runs, random, selected
+#   f  gap r same species (other site) - r different species: all runs, random (violin), selected
 #   g  same on the residuals after regression on the LOSO consensus
 ROW_W = 183.0
 A_COLS, A_CELL = 4, 30.5                 # a: radar = 0.92 cell (28 mm), rows 1.12 cell apart
@@ -290,40 +290,36 @@ def _heldout_forest(axes, ho, sol):
                 transform=ax.transAxes, ha="right", va="bottom", fontsize=FS - 0.8, bbox=ff4._BOX)
 
 
-def _site_axis(ax, ss, kind, title, dx=0.17):
-    """f / g: mean r between dataset profiles, same species (filled, left) / different species (open, right) of
-    every group; random runs = one violin per class (dodged, so the two distributions never overlap)."""
-    from matplotlib.lines import Line2D
-    from matplotlib.patches import Patch
-    rnd = ss[("random", kind)]
-    tops = []
-    for x, g in ((0, "all runs"), (1, "random"), (2, "selected")):
-        col = RED if g == "selected" else INK
-        if g == "random":
-            _violin(ax, rnd["same"], x - dx, False, 0.3)
-            _violin(ax, rnd["between"], x + dx, False, 0.3)
-            tops.append(float(np.nanmax(np.r_[rnd["same"], rnd["between"]])))
-        else:
-            s_, b_ = ss[g][kind]
-            ax.plot([x - dx], [s_], "o", ms=3.6, color=col, mec="white", mew=0.3, zorder=3)
-            ax.plot([x + dx], [b_], "o", ms=3.6, mfc="white", mec=col, mew=0.9, zorder=3)
-            tops.append(max(s_, b_))
-    lo, hi = ax.get_ylim()
-    pad = 0.04 * (hi - lo)
-    for x, g in ((0, "all runs"), (1, "random"), (2, "selected")):
-        gap = float(np.median(rnd["gap"])) if g == "random" else ss[g][kind][0] - ss[g][kind][1]
-        ax.text(x, tops[x] + pad, f"gap {gap:+.2f}", fontsize=FS - 1.0, ha="center", va="bottom",
-                color=RED if g == "selected" else INK)
-    ax.set_ylim(lo, hi + 0.16 * (hi - lo))
-    if ax.get_ylim()[0] < 0 < ax.get_ylim()[1]:
-        ax.axhline(0, color="0.85", lw=0.5, zorder=0)
+def _site_axis(ax, ss, kind, title):
+    """f / g (Clément 2026-12-04): one value per group, the gap = mean r same species (other site) - mean r
+    different species, for all runs, random runs (violin of the draws) and selected runs; P = selected vs random.
+    A difference, not a ratio: r between species of the residuals is close to 0 and changes sign, so a ratio
+    would be unstable."""
+    rnd = np.asarray(ss[("random", kind)]["gap"], float)
+    g_all = ss["all runs"][kind][0] - ss["all runs"][kind][1]
+    g_sel = ss["selected"][kind][0] - ss["selected"][kind][1]
+    _violin(ax, rnd, 1, False, 0.6)
+    ax.plot([0], [g_all], "o", ms=4.0, color=INK, mec="white", mew=0.3, zorder=3)
+    ax.plot([2], [g_sel], "o", ms=4.0, color=RED, mec="white", mew=0.3, zorder=3)
+    vals = np.r_[rnd, g_all, g_sel]
+    lo, hi = float(np.nanmin(vals)), float(np.nanmax(vals))
+    base = min(0.0, lo)
+    span = max(hi - base, 0.05)
+    ax.set_ylim(base - (0.08 * span if lo < 0 else 0.0), hi + 0.22 * span)
+    for x, v, col in ((0, g_all, INK), (1, float(np.median(rnd)), INK), (2, g_sel, RED)):
+        ax.text(x, v + 0.06 * span, f"{v:+.2f}", fontsize=FS - 0.8, ha="center", va="bottom", color=col)
+    ax.text(0.98, 0.03, f"selected vs random: {ff4._ptxt(fs_p_high(rnd, g_sel))}", transform=ax.transAxes,
+            ha="right", va="bottom", fontsize=FS - 0.9, bbox=ff4._BOX)
+    ax.axhline(0, color="0.85", lw=0.5, zorder=0)
     ax.set_xticks([0, 1, 2])
     ax.set_xticklabels(["all runs", "random", "selected"], fontsize=FS - 0.4)
     ax.set_xlim(-0.55, 2.55)
     ax.set_title(title, fontsize=FS - 0.2, loc="left")
-    return [Line2D([], [], ls="", marker="o", ms=3.6, color=INK, label="same species, other site (left)"),
-            Line2D([], [], ls="", marker="o", ms=3.6, mfc="white", mec=INK, label="different species (right)"),
-            Patch(facecolor=GREY, alpha=0.45, label="random runs")]
+
+
+def fs_p_high(null, obs):
+    from Paper.analysis.fig4_maps import stats as fs
+    return fs.p_high(null, obs)
 
 
 def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=66.0):
@@ -343,11 +339,9 @@ def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=66.0):
         _heldout_forest(axes_e, ho, ctx.c["species_of_label"])
         axf = fig.add_axes([xf / W, yb / H, wf / W, hb / H])
         axg = fig.add_axes([xg / W, yb / H, wf / W, hb / H])
-        handles = _site_axis(axf, ss, "raw", "Profiles")
+        _site_axis(axf, ss, "raw", "Profiles")
         _site_axis(axg, ss, "res", "Residuals (LOSO consensus removed)")
-        axf.set_ylabel("Mean r between dataset profiles")
-        fig.legend(handles=handles, fontsize=FS - 0.8, frameon=False, loc="lower center", ncol=3,
-                   bbox_to_anchor=((xf + (xg + wf - xf) / 2) / W, 0.0), handletextpad=0.3, columnspacing=1.0)
+        axf.set_ylabel("r same species (other site)\n\u2212 r different species")
         for letter, x in (("e", 0.0), ("f", xf - 12.0), ("g", xg - 9.0)):
             _letter(fig, letter, x, H, W, H)
         return ff4._save(fig, out)
