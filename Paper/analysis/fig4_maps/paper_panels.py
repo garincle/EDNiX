@@ -163,7 +163,9 @@ def panel_e(am, out, width_mm=110, height_mm=46):
 #   f  gap r same species (other site) - r different species: all runs, random (violin), selected
 #   g  same on the residuals after regression on the LOSO consensus
 ROW_W = 183.0
-A_COLS, A_CELL = 4, 30.5                 # a: radar = 0.92 cell (28 mm), rows 1.12 cell apart
+EFG_H_MM = 74.0                          # e/f/g row height (was 66)
+A_COLS, A_CELL, A_STEP = 4, 30.5, 1.10   # a: radar = 0.92 cell (28 mm), rows 1.10 cell apart
+CD_SIDE_MM, CD_H_MM = 66.0, 72.0          # c/d row: matrix side, row height (was 56 / 84: empty band around d)
 
 
 def _fig4a_P(ctx, pr):
@@ -184,7 +186,8 @@ def _letter(fig, letter, x_mm, y_mm, W, H):
 
 
 def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
-    """a (dataset radars by species, 4 columns, legend underneath) and b (K_mult) on its right."""
+    """a (dataset radars by species, 4 columns) and b (K_mult) on its right; the legend of a sits under b
+    (Clément 2026-12-04 afternoon: no empty band under the radars, the figure must fit a portrait page)."""
     from Paper.analysis.fmri_fingerprints import figure4_panels as f4
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     P = _fig4a_P(ctx, pr)
@@ -192,9 +195,8 @@ def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
         return None
     n = len(P["pairs"])
     nrows = int(np.ceil(n / A_COLS))
-    side, step, top, leg = A_CELL * 0.92, A_CELL * 1.12, 4.0, 10.0
-    grid_h = nrows * step
-    H = top + grid_h + leg
+    side, step, top = A_CELL * 0.92, A_CELL * A_STEP, 4.0
+    H = top + nrows * step
     W = width_mm
     with ff._print_size():
         fig = plt.figure(figsize=(W * MM, H * MM))
@@ -203,10 +205,13 @@ def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
             ax = fig.add_axes([(j * A_CELL + (A_CELL - side) / 2) / W, (H - top - (i + 1) * step + 0.8) / H,
                                side / W, side / H], projection="polar")
             f4.fig4a_dataset_radar(ax, P, k)
-        fig.legend(handles=f4.fig4a_handles(P["n_sp"]), loc="upper center", ncol=3, fontsize=5, frameon=False,
-                   bbox_to_anchor=(A_COLS * A_CELL / 2 / W, (leg - 0.5) / H))
         xb = A_COLS * A_CELL + 11.0
-        yb0 = leg + 9.0                                   # x tick labels + 2-line x label of b
+        leg_h = 15.0                                      # 6 legend lines of a, one column, under b
+        fig.legend(handles=f4.fig4a_handles(P["n_sp"]), loc="lower left", ncol=1, fontsize=5, frameon=False,
+                   bbox_to_anchor=((xb - 10.0) / W, 0.3 / H), handlelength=1.8, labelspacing=0.35,
+                   borderaxespad=0.0)
+        fig.text((xb - 10.0) / W, (leg_h + 0.6) / H, "a:", fontsize=5, fontweight="bold", va="bottom")
+        yb0 = leg_h + 12.0                                # legend + x tick labels + 2-line x label of b
         hb = H - top - 4.0 - yb0
         axb = fig.add_axes([xb / W, yb0 / H, (W - xb - 1.0) / W, hb / H])
         _hist_b(axb, ph, line_step=0.05)
@@ -216,16 +221,17 @@ def panel_ab(ctx, pr, ph, out, width_mm=ROW_W):
         return ff4._save(fig, out)
 
 
-def panel_cd(ctx, pr, out, width_mm=ROW_W, side=BC_SIDE_MM, height_mm=84.0):
-    """c (common profile, spoke names) and d (residual similarity, as panel_bc's matrix)."""
+def panel_cd(ctx, pr, out, width_mm=ROW_W, side=CD_SIDE_MM, height_mm=CD_H_MM):
+    """c (common profile, spoke names) and d (residual similarity, as panel_bc's matrix). The matrix fills the
+    row height (side = height - colour strip - margin), the radar takes the rest of the width."""
     from Paper.analysis.fmri_fingerprints import figure4_panels as f4
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     P = _fig4a_P(ctx, pr)
     W, H = width_mm, height_mm
     cbar_w, cbar_gap, cbar_lab, names = 1.4, 1.5, 7.0, 31.0
     xm = W - cbar_lab - cbar_w - cbar_gap - side
-    ym = (H - side) / 2 - 1.0
-    lab = 13.0                                            # room for the spoke names around the radar
+    ym = 1.0
+    lab = 11.5                                            # room for the spoke names around the radar
     r_mm = min(xm - names - 2 * lab, H - 2 * lab + 2.0)
     with ff._print_size():
         fig = plt.figure(figsize=(W * MM, H * MM))
@@ -237,7 +243,7 @@ def panel_cd(ctx, pr, out, width_mm=ROW_W, side=BC_SIDE_MM, height_mm=84.0):
         cax = fig.add_axes([(xm + side + cbar_gap) / W, ym / H, cbar_w / W, side / H])
         f4._matrix_r(ax, cax, pr["D_res"], ctx.c["species_of_label"], diverging=True, frame=True, top_labels=False)
         _letter(fig, "c", 0.0, H, W, H)
-        _letter(fig, "d", xm - names, ym + side + 6.0, W, H)
+        _letter(fig, "d", xm - names, H, W, H)
         return ff4._save(fig, out)
 
 
@@ -281,13 +287,13 @@ def _heldout_forest(axes, ho, sol):
             ax.plot([sel], [yi], marker="o", ms=3.0, color=fsp._tcol(pdt.loc[lab, "species"]), mec="white",
                     mew=0.3, zorder=3, alpha=1.0 if above else 0.45)
         ax.set_yticks(y)
-        ax.set_yticklabels([ff.pretty_label(lab) for lab in labels] if g == 0 else [], fontsize=FS - 0.8)
+        ax.set_yticklabels([ff.pretty_label(lab) for lab in labels] if g == 0 else [], fontsize=FS - 0.3)
         ax.set_ylim(-0.7, len(labels) - 0.3)
         ax.set_title(title, fontsize=FS - 0.3, loc="left")
         ax.set_xlabel("r on regions not used\nby the selection", fontsize=FS - 0.3)
         o = ho[m]
         ax.text(0.98, 0.02, f"{o['n_improved']}/{len(labels)} improved\n{ff4._ptxt(o['p_size'])}",
-                transform=ax.transAxes, ha="right", va="bottom", fontsize=FS - 0.8, bbox=ff4._BOX)
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=FS - 0.5, bbox=ff4._BOX)
 
 
 def _site_axis(ax, ss, kind, title):
@@ -322,16 +328,18 @@ def fs_p_high(null, obs):
     return fs.p_high(null, obs)
 
 
-def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=66.0):
+def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=EFG_H_MM):
     """e held-out split-half forest plot; f and g similarity of the sites, raw profiles and LOSO residuals.
-    Axes fill the row: e names 0-29 mm, two columns of 27 mm; f and g share the rest; legend of f/g underneath."""
+    Axes fill the row: e names 0-27 mm, two columns of 31 mm; f and g share the rest (no legend: the three x
+    groups are named on the axis)."""
     W, H = width_mm, height_mm
-    yb, top = 15.0, 9.0
+    yb, top = 13.0, 8.0
     hb = H - yb - top
-    xe, we, ge = 30.0, 26.0, 3.0
+    xe, we, ge = 27.0, 31.0, 3.0
     xf = xe + 2 * we + ge + 13.0
-    wf = (W - xf - 1.0 - 10.0) / 2
-    xg = xf + wf + 10.0
+    gfg = 9.0
+    wf = (W - xf - 1.0 - gfg) / 2
+    xg = xf + wf + gfg
     with ff4._style():
         fig = plt.figure(figsize=(W * MM, H * MM))
         axes_e = (fig.add_axes([xe / W, yb / H, we / W, hb / H]),
@@ -340,9 +348,9 @@ def panel_efg(ctx, ho, ss, out, width_mm=ROW_W, height_mm=66.0):
         axf = fig.add_axes([xf / W, yb / H, wf / W, hb / H])
         axg = fig.add_axes([xg / W, yb / H, wf / W, hb / H])
         _site_axis(axf, ss, "raw", "Profiles")
-        _site_axis(axg, ss, "res", "Residuals (LOSO consensus removed)")
+        _site_axis(axg, ss, "res", "Residuals\n(LOSO consensus removed)")
         axf.set_ylabel("r same species (other site)\n\u2212 r different species")
-        for letter, x in (("e", 0.0), ("f", xf - 12.0), ("g", xg - 9.0)):
+        for letter, x in (("e", 0.0), ("f", xf - 12.0), ("g", xg - 8.0)):
             _letter(fig, letter, x, H, W, H)
         return ff4._save(fig, out)
 
