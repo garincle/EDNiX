@@ -288,32 +288,33 @@ def figure3(inp):
 def figure4(inp):
     """One message: retrosplenial connectivity follows a profile shared by mammals, its
     departures follow the phylogeny, and EDNiX measures them reproducibly across sites.
-    Layout of 2026-12-04 (Clément):
-       a  every dataset over its LOSO consensus, grouped by species (all-runs 3D maps)
-       b  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm.
-       c  common profile with the interquartile range across species
-       d  dataset x dataset similarity of the residuals; sibling hits vs label shuffles
-       e  held-out split-half test: runs chosen on half of the regions, measured on the
+    Layout of 2026-12-04 afternoon (Clément, flip):
+       a  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm.
+       b  every dataset, all runs (dashed) vs selected runs (species colour), r(all) / r(sel) with the LOSO
+          consensus, grouped by species; below, no letter: common profile with the IQR across species
+       c  dataset x dataset similarity of the residuals
+       d  held-out split-half test: runs chosen on half of the regions, measured on the
           other half (within-dataset run-to-run r, r with the other species), vs random
           runs of the same number (violins)
-       f  gap: mean r between dataset profiles of the same species (other site) minus mean r
-          between species, all runs, random runs (violin), selected runs
-       g  same on the residuals after regression on the LOSO consensus
-    The amplitude ratio (former e) stays in the tables. a-d, f, g: 3D group maps (fig4_maps);
-    e: per-run vectors (the objects the selection scores). Former panels in
+       e  gap mean r same species (other site) - mean r different species, profiles and residuals, all runs and
+          selected, vs the null of shuffled species labels (sibling test)
+       f  mean r same / different species, all runs and selected (bars, dots = dataset pairs): the selection
+          raises all r but keeps the gap; erosion P vs random runs
+    The amplitude ratio stays in the tables. a-c, e, f: 3D group maps (fig4_maps);
+    d: per-run vectors (the objects the selection scores). Former panels in
     Paper/analysis/archive/fig4_exploration."""
     f = inp.fig4()
     ctx, ph, pr, sib, am, ho, ss = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"], f["ho"], f["ss"]
     lines = list(ctx.log.lines)
     tables = dict(
-        a_distances=pr["dist"].merge(f["pr_sel"]["dist"][["label", "r_consensus"]].rename(
+        b_distances=pr["dist"].merge(f["pr_sel"]["dist"][["label", "r_consensus"]].rename(
             columns={"r_consensus": "r_consensus_selected"}), on="label", how="left"),
-        b_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
-        d_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
-        d_sibling=sib["table"],
-        e_heldout_summary=ho["table"],
-        e_heldout_per_dataset=ho["per_dataset"],
-        fg_site_similarity=ss["table"],
+        a_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
+        c_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
+        e_sibling=sib["table"],
+        d_heldout_summary=ho["table"],
+        d_heldout_per_dataset=ho["per_dataset"],
+        ef_site_similarity=ss["table"],
         amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
         amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
     return dict(tables=tables, lines=lines, draw=f)
