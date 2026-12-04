@@ -328,50 +328,43 @@ def _site_axis_both(ax, sib):
     ax.set_title("Same species recognised across\nsites (grey: species shuffled)", fontsize=FS - 0.2, loc="left")
 
 
-def _erosion_axis(ax, ctx, ph, ss):
-    """g (Clément 2026-12-04): does the selection, which pulls every dataset towards the consensus of the other
-    species, erase the species differences? Each dot = one pair of datasets, r of their raw profiles with all runs
-    (x) and with the selected runs (y); same species in the species colour, different species grey. The selection
-    raises every r (dots above the identity line) but same-species pairs stay above different-species pairs.
-    Text: gap all -> selected, random runs of the same size, and the one-sided erosion P (selected gap lower than
-    random runs)."""
-    import itertools
-    from Paper.analysis.fmri_fingerprints import supp_panels as fsp
-    from Paper.analysis.fig4_maps import stats as fs
-    sp = ctx.sp_of_ds
-    pa, psel = ph["P_all"], ph["P_sel"]
-    xs, ys = [], []
-    for a, b in itertools.combinations(sorted(set(pa) & set(psel)), 2):
-        x, y = fs.corr(pa[a], pa[b]), fs.corr(psel[a], psel[b])
-        same = sp[a] == sp[b]
-        xs.append(x)
-        ys.append(y)
-        ax.plot([x], [y], "o", ms=2.8 if same else 2.0, color=fsp._tcol(sp[a]) if same else "0.70",
-                mec="white" if same else "none", mew=0.3, zorder=3 if same else 2)
-    lo = min(np.nanmin(xs), np.nanmin(ys))
-    lo = np.floor(lo * 10) / 10 - 0.05
-    ax.plot([lo, 1], [lo, 1], color="0.6", lw=0.5, ls=(0, (2, 1.5)), zorder=1)
-    ax.set_xlim(lo, 1)
-    ax.set_ylim(lo, 1)
-    ga = ss["all runs"]["raw"][0] - ss["all runs"]["raw"][1]
-    gs = ss["selected"]["raw"][0] - ss["selected"]["raw"][1]
-    rnd = np.asarray(ss[("random", "raw")]["gap"], float)
+def _erosion_axis(ax, ss, kind="raw"):
+    """g (Clément 2026-12-04, option A): does the selection, which pulls every dataset towards the consensus of
+    the other species, erase the species differences? Slope plot of the mean r between dataset profiles of the
+    same species (other site, black) and of different species (grey), all runs -> selected; arrows = gap at each
+    end. Both lines rise (selection homogenises) but stay apart (contrast kept). Text: gap of random runs of the
+    same size (median [5-95 %]) and one-sided erosion P (selected gap lower than random runs)."""
+    va, vs = ss["all runs"][kind], ss["selected"][kind]
+    for k, (lab, col) in enumerate((("same species\n(other site)", INK), ("different\nspecies", GREY))):
+        y = [va[k], vs[k]]
+        ax.plot([0, 1], y, color=col, lw=1.0, marker="o", ms=3.2, mec="white", mew=0.3, zorder=3)
+        ax.text(1.07, y[1], lab, color=col if k == 0 else "0.45", va="center", fontsize=FS - 0.9,
+                linespacing=1.0)
+    span = max(max(va + vs) - min(va + vs), 0.05)
+    for x, v, col in ((0, va, INK), (1, vs, RED)):
+        ax.annotate("", (x - 0.07, v[0]), (x - 0.07, v[1]),
+                    arrowprops=dict(arrowstyle="<->", lw=0.6, color=col, shrinkA=0, shrinkB=0))
+        ax.text(x - 0.11, (v[0] + v[1]) / 2, f"{v[0] - v[1]:+.2f}", ha="right", va="center",
+                fontsize=FS - 0.8, color=col)
+    rnd = np.asarray(ss[("random", kind)]["gap"], float)
+    gs = vs[0] - vs[1]
     p_ero = (1 + int(np.sum(rnd <= gs))) / (len(rnd) + 1)
-    ax.text(0.97, 0.03, f"gap {ga:+.2f} \u2192 {gs:+.2f}\nrandom runs {np.median(rnd):+.2f}\n"
-            f"erosion vs random: {ff4._ptxt(p_ero)}", transform=ax.transAxes, ha="right", va="bottom",
-            fontsize=FS - 0.9, bbox=ff4._BOX, linespacing=1.1)
-    ax.text(0.03, 0.97, "\u25cf same species (colour)", transform=ax.transAxes, ha="left", va="top",
-            fontsize=FS - 0.9, color="0.25")
-    ax.text(0.03, 0.90, "\u25cf different species", transform=ax.transAxes, ha="left", va="top",
-            fontsize=FS - 0.9, color="0.62")
-    ax.set_xlabel("r between datasets, all runs", fontsize=FS - 0.3)
-    ax.set_ylabel("r, selected runs", fontsize=FS - 0.3, labelpad=1.0)
-    ax.set_title("Selection keeps the\nspecies differences", fontsize=FS - 0.2, loc="left")
+    ax.set_ylim(min(va + vs) - 0.30 * span, max(va + vs) + 0.08 * span)
+    ax.text(0.03, 0.02, f"gap, random runs {np.median(rnd):+.2f} "
+            f"[{np.percentile(rnd, 5):+.2f}, {np.percentile(rnd, 95):+.2f}]\n"
+            f"selected lower than random: {ff4._ptxt(p_ero)}", transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=FS - 1.0, color="0.35", linespacing=1.1)
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(["all runs", "selected"], fontsize=FS - 0.4)
+    ax.set_xlim(-0.45, 1.75)
+    ax.set_ylabel("mean r between dataset profiles", fontsize=FS - 0.3, labelpad=1.0)
+    ax.set_title("Selection raises all r\nbut keeps the species gap", fontsize=FS - 0.2, loc="left")
 
 
 def panel_efg(ctx, ho, sib, ss, ph, out, width_mm=ROW_W, height_mm=EFG_H_MM):
     """e held-out split-half forest plot; f reproducibility across sites (profiles and residuals vs the
-    shuffled-species null); g pairwise r all runs vs selected (does the selection erase the species differences?)."""
+    shuffled-species null); g slope plot r same / different species, all runs -> selected (does the selection
+    erase the species differences?). ph kept in the signature for the caller."""
     W, H = width_mm, height_mm
     yb, top = 13.0, 8.0
     hb = H - yb - top
@@ -388,7 +381,7 @@ def panel_efg(ctx, ho, sib, ss, ph, out, width_mm=ROW_W, height_mm=EFG_H_MM):
         axf = fig.add_axes([xf / W, yb / H, wf / W, hb / H])
         axg = fig.add_axes([xg / W, yb / H, wf / W, hb / H])
         _site_axis_both(axf, sib)
-        _erosion_axis(axg, ctx, ph, ss)
+        _erosion_axis(axg, ss)
         for letter, x in (("e", 0.0), ("f", xf - 12.0), ("g", xg - 10.0)):
             _letter(fig, letter, x, H, W, H)
         return ff4._save(fig, out)
