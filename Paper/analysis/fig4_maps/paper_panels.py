@@ -367,11 +367,15 @@ def _gap_bars_axis(ax, ss, sib):
     for x, pool, kind in groups:
         means = ss[pool][kind]
         pairs = ss["pairs"][pool][kind]
+        sp_same = ss["pairs"][pool].get(f"{kind}_species")
         for k in range(2):
             xc = x + (k - 0.5) * w
             v = np.asarray(pairs[k], float)
-            ax.scatter(xc + rng.uniform(-0.28, 0.28, v.size) * w, v, s=2.5, color=cols[k], alpha=0.8, lw=0,
-                       zorder=2)
+            # Clément 2026-12-07: same-species pairs in the colour of their species
+            c = ([ps.species_color(sp) for sp in sp_same] if k == 0 and sp_same is not None
+                 and len(sp_same) == v.size else cols[k])
+            ax.scatter(xc + rng.uniform(-0.28, 0.28, v.size) * w, v, s=4.0 if k == 0 else 2.5, color=c,
+                       alpha=0.9 if k == 0 else 0.8, lw=0, zorder=4 if k == 0 else 2)
             ax.bar(xc, means[k], w * 0.92, color=cols[k], alpha=0.40, edgecolor=cols[k], lw=0.6, zorder=3)
             vals += list(v[np.isfinite(v)]) + [means[k]]
     vmax, vmin = max(vals), min(0.0, min(vals))
@@ -392,7 +396,8 @@ def _gap_bars_axis(ax, ss, sib):
     ax.axvline(1.7, color="0.85", lw=0.5, zorder=0)
     ax.legend(handles=[Patch(facecolor=INK, alpha=0.4, edgecolor=INK, lw=0.6, label="same species (other site)"),
                        Patch(facecolor=GREY, alpha=0.4, edgecolor=GREY, lw=0.6, label="different species"),
-                       Line2D([], [], ls="", marker="o", ms=1.8, color="0.4", label="dataset pairs")],
+                       Line2D([], [], ls="", marker="o", ms=1.8, color="0.4",
+                              label="dataset pairs (same species: species colour)")],
               loc="lower left", fontsize=FS - 0.9, frameon=False, handlelength=1.2, borderaxespad=0.2,
               labelspacing=0.25)
     ax.set_xticks([x for x, _, _ in groups])
