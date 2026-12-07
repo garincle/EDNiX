@@ -1,4 +1,4 @@
-"""Supp. Fig. 16 (head-motion censoring scaled to brain size): numbers and drawing on synthetic motion files.
+"""Supp. Fig. 7 (head-motion censoring scaled to brain size): numbers and drawing on synthetic motion files.
 
 The drawing is checked with the matplotlib of the environment; with matplotlib < 3.10 (lock of venvEDNiX,
 3.9.2) boxplot has no orientation= argument, which made the figure fail on 2026-12-02 (stats only, no PNG).
@@ -21,9 +21,10 @@ def _motion_file(root, sub, n=300, sd=0.02, seed=0):
     return path
 
 
-def test_supp16_is_fd_and_draws_png(tmp_path):
-    assert "supp16" in pst.SECTIONS and pst.FOLDER["supp16"] == "Supp_Fig_16"
-    assert "supp17" not in pst.SECTIONS
+def test_supp7_is_fd_and_draws_png(tmp_path):
+    assert "supp7" in pst.SECTIONS and pst.FOLDER["supp7"] == "Supp_Fig_07"
+    # 2026-12-07: head-motion censoring right after the functional QC; Supp. 8 (FreeSurfer) is standalone
+    assert pst.SECTIONS.index("supp7") == pst.SECTIONS.index("supp6") + 1 and "supp8" not in pst.SECTIONS
     datasets = {}
     for i, (sp, name) in enumerate((('Macaque', 'BIDS_BenHamed'), ('Mouse', 'BIDS_Grandjean2'),
                                     ('Human', 'BIDS_Castrillon'))):
@@ -34,6 +35,6 @@ def test_supp16_is_fd_and_draws_png(tmp_path):
     df, fd_pct = fdf.fd_stats(datasets, tr_of={d[0]: 2.0 for d in datasets.values()})
     assert len(df) == 9 and set(fd_pct) == {(sp, os.path.basename(d[0])) for sp, d in datasets.items()}
     assert (df['censored_pct_strict'] >= df['censored_pct_loose']).all()
-    out = fdf.plot_supp16(df, fd_pct, str(tmp_path / 'Supp_Fig_16' / 'Supp_Fig_16'))
+    out = fdf.plot_supp7(df, fd_pct, str(tmp_path / 'Supp_Fig_07' / 'Supp_Fig_07'))
     assert [os.path.splitext(p)[1] for p in out] == ['.pdf', '.png']
     assert all(os.path.getsize(p) > 0 for p in out)

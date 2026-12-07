@@ -4,11 +4,11 @@ This folder holds the paper and nothing else at its top level: statistics, figur
 runner. Every other analysis is filed by category below.
 
     python run_paper.py                    # statistics + figures, every figure
-    python run_paper.py figure4 supp12     # some figures (stable1 = Supp. Table 1)
+    python run_paper.py figure4 supp14     # some figures (stable1 = Supp. Table 1)
     python run_paper.py --stats-only       # numbers only
     python run_paper.py --refresh          # re-read the EDNiX outputs (no cache)
 
-Before Figures 4-5 / Supp. 10-14: the run selection must exist
+Before Figures 4-5 / Supp. 11-16: the run selection must exist
 (`python Paper/run_selection/launcher.py` from the repository root; it writes
 `<OUTPUT_ROOT>/07_state`, read by the paper, `OUTPUT_ROOT` from `config_ednix.SELECTION_CONFIG`).
 
@@ -34,7 +34,7 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Fig. 1 | atlas surfaces (Workbench scenes) + hierarchy (sunburst) | `library/figure1_surfaces.py`, `library/atlas_sunburst.py` |
 | Fig. 2 | cortical morphometry, atlas level 2, bilateral, log10 | `library/morphometry_figure.py` |
 | Fig. 3 | longitudinal morphometry (association cortex, BIDS_Park and BIDS_Zhu_Garin; macaque association vs primary) | `library/longitudinal.py` |
-| Fig. 4 | one message on the 3D group maps: a common profile + each dataset vs its LOSO consensus, b K_mult of the all-runs maps (exact 7! P), b K_mult + c residual similarity drawn as one figure (bottom of c level with the x axis of b), d held-out split-half test, e amplitude ratio (selection harmonises); a with the dataset radars wrapped around the common profile (`FIG4_A_COLS`); exploration archived in `archive/fig4_exploration/` | `fig4_maps/` (`paper_panels.py`), `fmri_fingerprints/figure4_panels.py` |
+| Fig. 4 | one message on the 3D group maps (layout 2026-12-07): a dataset radars, all runs vs selected, common profile below; b K_mult of the all-runs maps (exact 7! P), right of a; c residual similarity, right of the common profile; d held-out split-half test; e r same / different species, profiles and residuals, all runs and selected, gap P (species labels shuffled) on the brackets; random-run gap and erosion P in `Figure_4_stats.txt` only; exploration archived in `archive/fig4_exploration/` | `fig4_maps/` (`paper_panels.py`), `fmri_fingerprints/figure4_panels.py` |
 | Fig. 5 | its result: seed maps, selected vs excluded runs (5a) | `fmri_fingerprints/paper_panels.py` |
 | Fig. 6 | multimodal profile: a-c FDG bratio (human, macaque), b / d reproducibility within species, e regional bratio vs the pooled macaques, f human - macaque (since 2026-12-02), g multimodal fingerprints | `library/multimodal_figure.py`, `library/multimodal_profiles.py`, `library/pet_datasets.py` |
 | Supp. 1 | schematic: spatial registration of the anatomical module (example session of BIDS_Zhu_Garin, else synthetic) | `library/schematic_anat.py` |
@@ -42,24 +42,25 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Supp. 3 | schematic: FDG-PET registration, scenarios 1v1 / 1v2a / 1v2b with the CT path (BIDS_Tremblay, BIDS_Merida) | `library/schematic_pet_ct.py` |
 | Supp. 4 | acquisition parameters reported for every fMRI dataset (at most 4: TR, run duration, voxel volume, B0 / TE) | `library/acquisition_table.py` |
 | Supp. 5 / 6 | anatomical / functional QC (6 f: mean Power FD in % of the brain radius) | `library/qc_figures.py` |
-| Supp. 7 | EDNiX vs FreeSurfer recon-all, human (BIDS_Park); standalone script, not a `run_paper` section (writes `Supp_Fig_07/`) | `validation/supp_freesurfer_comparison.py` |
+| Supp. 7 | head-motion censoring scaled to the brain of each species: a FD (Power) in % of the brain radius r per dataset with the strict / medium / loose levels (0.4 / 0.6 / 1 % of r), b volumes censored per level and runs excluded (loose), c FD threshold vs r | `library/fd_censoring_figure.py` (EDNiX rule: `modalities/fMRI/fd_censor.py`) |
+| Supp. 8 | EDNiX vs FreeSurfer recon-all, human (BIDS_Park); standalone script, not a `run_paper` section (writes `Supp_Fig_08/`) | `validation/supp_freesurfer_comparison.py` |
 | (removed) | longitudinal vs cross-sectional processing of the Fig. 3 datasets (former Supp. 8, removed 2026-11-29; code kept) | `library/longitudinal_ablation.py` |
-| Supp. 8 | Fig. 3 a-f with primary cortex, both species | `library/longitudinal.py` (`FIG3_SUPP_REGIONS`) |
-| Supp. 9 | Fig. 3 region by region: spline-LMM trajectory and annual change (log LMM) of every association and primary region, every composite and every leave-one-region-out composite, both species | `library/longitudinal_regions.py` |
+| Supp. 9 | Fig. 3 a-f with primary cortex, both species | `library/longitudinal.py` (`FIG3_SUPP_REGIONS`) |
+| Supp. 10 | Fig. 3 region by region: trajectory (linear when < 3 sessions per subject, else BIC linear / quadratic) and annual change (log LMM) of every association and primary region, every composite and every leave-one-region-out composite, both species | `library/longitudinal_regions.py` |
 | Fig. 3 g-i | human association vs primary cortex (BIDS_Park; former Supp. 11) | `library/human_assoc_primary.py` |
-| Supp. 10 | a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5) | `fmri_fingerprints/supp_panels.py` |
-| Supp. 11 | a selection vs variability levels (F20), b raw species gap (selected vs random) | `fmri_fingerprints/` |
-| Supp. 12 | proximity rows (F16b) | `fmri_fingerprints/supp_panels.py` |
-| Supp. 13 | a selection scores (F3), b r with the criterion by arousal state (6c), c kept units per state | `fmri_fingerprints/` |
-| Supp. 14 | a SD of run r with the kept map (F9), b QC vs that r (F10, random-effects meta-analysis) | `fmri_fingerprints/supp_panels.py` |
-| Supp. 15 | FDG difference map of every pair of datasets (each human − each macaque, Castrillon − Merida, Garin − Tremblay), region-wise test per pair | `library/multimodal_figure.py` (`pair_differences`, `draw_supp_pair_differences`) |
+| Supp. 11 | a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5) | `fmri_fingerprints/supp_panels.py` |
+| Supp. 12 | retrosplenial seed maps of all runs of every dataset (group mean Fisher z, Fig. 5 renders and colour ranges) | `fmri_fingerprints/paper_panels.py` (`all_runs_surfaces`) |
+| Supp. 13 | selection vs variability levels (F20): inter-run / inter-session / inter-animal r, selected vs random subsets | `fmri_fingerprints/` |
+| Supp. 14 | a proximity rows (F16b), b raw similarity matrix (same colour bar as Fig. 4c) | `fmri_fingerprints/supp_panels.py`, `fig4_maps/paper_panels.py` |
+| Supp. 15 | a selection scores (F3), b r with the criterion by arousal state (6c), c kept units per state | `fmri_fingerprints/` |
+| Supp. 16 | a SD of run r with the kept map (F9), b QC vs that r (F10, random-effects meta-analysis) | `fmri_fingerprints/supp_panels.py` |
+| Supp. 17 | FDG difference map of every pair of datasets (each human − each macaque, Castrillon − Merida, Garin − Tremblay), region-wise test per pair | `library/multimodal_figure.py` (`pair_differences`, `draw_supp_pair_differences`) |
 | (retired) | similarity of the regional FDG profiles between pairs of subjects: section `fdg_pairs`, runnable by name | `library/multimodal_figure.py` |
 | (retired) | awake vs anaesthetised inside the datasets holding both states (former Supp. 16): section `state_maps`, runnable by name, maps from `Paper/run_selection/state_group_maps.py` | `fmri_fingerprints/state_maps_figure.py` |
-| Supp. 16 | head-motion censoring scaled to the brain of each species: a FD (Power) in % of the brain radius r per dataset with the strict / medium / loose levels (0.4 / 0.6 / 1 % of r), b volumes censored per level and runs excluded (loose), c FD threshold vs r | `library/fd_censoring_figure.py` (EDNiX rule: `modalities/fMRI/fd_censor.py`) |
-| Supp. Table 1 | acquisition parameters per dataset (BIDS sidecars + NIfTI headers; a fMRI, b anatomy) | `library/acquisition_table.py` |
+| Supp. Table 1 | acquisition parameters per dataset (BIDS sidecars + NIfTI headers; a fMRI, b anatomy of every paper dataset, c FDG-PET; scanner names shortened, multi-site datasets summarised per manufacturer) | `library/acquisition_table.py` |
 
-Numbering of the V5 manuscript (supplementary figures in order of first citation; 2026-12-02: Supp. 15 = FDG pair differences, Supp. 16 = head-motion censoring, the awake / anaesthetised figure retired).
-The section names of `run_paper.py` are the figure numbers (`supp8` -> `Supp_Fig_08/`); the
+Numbering of 2026-12-07 (Clément): head-motion censoring moved right after the functional QC (old Supp. 16 -> 7), FreeSurfer 7 -> 8, old 8-10 -> 9-11, NEW Supp. 12 = seed maps of all runs, old 11-15 -> 13-17. Before: V5 manuscript order (2026-12-02: Supp. 15 = FDG pair differences, Supp. 16 = head-motion censoring).
+The section names of `run_paper.py` are the figure numbers (`supp9` -> `Supp_Fig_09/`); the
 authoritative list is `paper_stats.SECTIONS` / `FOLDER` and the docstring of `paper_figures.py`.
 
 The panel codes (F15b, 5b, ...) are those of the former Fig5 pipeline, kept so that its outputs
@@ -69,7 +70,7 @@ and the paper can be matched.
 
 | Folder | Content |
 |---|---|
-| `library/` | statistics and drawing engines of Figures 1-3, 6, Supp. 1-6, 8-9, 15-16 and Supp. Table 1, called by the paper files. `pipeline_schematic.py` is the drawing engine of Supp. 1-3 (frames from a processed session, else from a synthetic brain built on the MNI ICBM152 template of nilearn, tagged 'synthetic'); each `schematic_*.py` also runs alone with `--synthetic` / `--out DIR` |
+| `library/` | statistics and drawing engines of Figures 1-3, 6, Supp. 1-7, 9-10, 17 and Supp. Table 1, called by the paper files. `pipeline_schematic.py` is the drawing engine of Supp. 1-3 (frames from a processed session, else from a synthetic brain built on the MNI ICBM152 template of nilearn, tagged 'synthetic'); each `schematic_*.py` also runs alone with `--synthetic` / `--out DIR` |
 | `fmri_fingerprints/` | fMRI statistics and panels from the saved run selection: `context.py` (loads `07_state`), `settings.py`, `figure4_panels.py`, `fingerprints.py`, `profile_stats.py`, `paper_panels.py`, `supp_panels.py`, `phylo.py` |
 | `validation/` | `paper_vs_pipeline.py`: checks on synthetic data that the paper numbers equal those of the former Fig5 pipeline. `paper_claims.py` + `paper_claims_registry.py`: traceability of the manuscript (see below) |
 | `sensitivity_analysis/morphometry/` | `morphometry_all_levels.py`: levels 2-4, raw/log/normalised, L/R, cross-modality correlations; `outlier_rates.py`: regional outlier rates (former Supp. 6-8) |
@@ -103,4 +104,4 @@ older than the code, and lists every number of the Results and legends that no e
 covers. Report: `<PAPER_DIR>/Traceability/paper_claims_report.xlsx|md`.
 Status: OK, MISMATCH, PENDING ([XX] in the text: the computed value is given), NOT_IN_TEXT
 (sentence rewritten: update the prefix), NO_SOURCE (stats not computed yet).
-Covered now: Fig. 2 validation, Fig. 3, Fig. 4 b-e, Fig. 6, Supp. 7, 8, 11, 11b, 15c. To add: Fig. 4a, 5, Supp. 10, 12, 14, 15.
+Covered now: Fig. 2 validation, Fig. 3, Fig. 4 b-e, Fig. 6, Supp. 8, 8, 11, 11b, 15c. To add: Fig. 4a, 5, Supp. 11, 12, 14, 15.

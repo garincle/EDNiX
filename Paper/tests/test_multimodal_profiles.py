@@ -230,7 +230,7 @@ def test_figure6_paper_stats_and_figure(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(F, 'surface_pngs', lambda diffs=None: ({}, (0.5, 1.5), {}, (-0.3, 0.3)))
     _pet_stats(F, cfg, tmp_path, None, monkeypatch)
     monkeypatch.setattr(F, 'pair_pngs', lambda pairs, drng: {})
-    res = pst.run(('figure6', 'supp15', 'fdg_pairs'), pst.Inputs(), paper_dir=str(tmp_path))
+    res = pst.run(('figure6', 'supp17', 'fdg_pairs'), pst.Inputs(), paper_dir=str(tmp_path))
     st = res['figure6']['draw']['stats']
     pet = F.pet_dataset_stats()
     pd.testing.assert_frame_equal(st['pet']['stats'], pet['stats'])
@@ -241,11 +241,11 @@ def test_figure6_paper_stats_and_figure(cfg, tmp_path, monkeypatch):
     pfg.run(res, None, paper_dir=str(tmp_path))
     assert (tmp_path / 'Figure_6' / 'Figure_6.png').is_file()
     assert 'Figure 6 |' in open(str(base) + '_legend.txt').read()
-    # Supp. 15 (2026-12-02): difference of every pair of FDG datasets; pair similarity retired as fdg_pairs
-    assert (tmp_path / 'Supp_Fig_15' / 'Supp_Fig_15.png').is_file()
-    leg15 = open(tmp_path / 'Supp_Fig_15' / 'Supp_Fig_15_legend.txt').read()
-    assert 'Supplementary Figure 15 | Regional difference of FDG uptake for every pair' in leg15
-    pairs = res['supp15']['draw']['pairs']
+    # Supp. 17 (2026-12-02): difference of every pair of FDG datasets; pair similarity retired as fdg_pairs
+    assert (tmp_path / 'Supp_Fig_17' / 'Supp_Fig_17.png').is_file()
+    leg15 = open(tmp_path / 'Supp_Fig_17' / 'Supp_Fig_17_legend.txt').read()
+    assert 'Supplementary Figure 17 | Regional difference of FDG uptake for every pair' in leg15
+    pairs = res['supp17']['draw']['pairs']
     w = pet['w']
     for pair, g in pairs.groupby('pair'):
         a, b = g['a'].iloc[0], g['b'].iloc[0]

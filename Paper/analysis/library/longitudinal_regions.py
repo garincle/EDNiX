@@ -1,13 +1,15 @@
 """
-Supplementary Figure 9 -- region-by-region trajectories of the Figure 3 composites.
+Supplementary Figure 10 -- region-by-region trajectories of the Figure 3 composites.
 
-Does one region drive the effect of a composite (Fig. 3 a-f, Supp. Fig. 8), or does the
+Does one region drive the effect of a composite (Fig. 3 a-f, Supp. Fig. 9), or does the
 effect follow the category (association vs primary)? Same subjects, sessions, hemisphere
 and models as Figure 3; every region of both categories, both species, three measures.
 
   a-c / d-f  Human / Macaque: spline-LMM trajectory of every region, in % of the value
              fitted at the youngest age (log scale: a region's size does not weigh in);
-             association regions in blues, primary regions in oranges
+             one colour per region (Okabe-Ito), association solid, primary dashed. Curve
+             shape by BIC among linear / quadratic (LG.SUPP9_SPLINE_CANDIDATES), linear when
+             subjects have < LG.FIG3_CURVE_MIN_SESSIONS sessions (median; human Park ~2)
   (archive, not in the figure since 2026-11-24; numbers kept in the stats)
   g-i / j-l  Human / Macaque: annual change (%/year, 95% CI) of a linear mixed model on
              log values, in two blocks: top, every region alone (circles); bottom, every
@@ -21,8 +23,8 @@ species x measure. LORO only where >= 2 regions remain: association has 2 region
 An estimate that cannot be computed carries its reason (region absent, values missing
 or <= 0, < 2 sessions, model failed) in the stats.
 
-  region_stats()   every number (paper_stats.supp9)
-  draw_regions()   the drawing (paper_figures.supp9)
+  region_stats()   every number (paper_stats.supp10)
+  draw_regions()   the drawing (paper_figures.supp10)
 """
 import os
 
@@ -36,11 +38,12 @@ LABELS = {"PFC": "Prefrontal", "Post_parietal_Cx": "Post. parietal",
           "Somatosensory_Cx": "Somatosensory", "Motor_premotor": "Motor / premotor"}
 CATEGORY_OF = {**{r: "Association" for r in LG.ASSOCIATION_REGIONS},
                **{r: "Primary" for r in LG.PRIMARY_REGIONS}}
-# shades of the Fig. 3 g-i colours, one per region
-_SHADES = {"Association": ["#1B4F72", "#5DADE2"],
-           "Primary": ["#A04000", "#E67E22", "#F5B041", "#F8C471"]}
-COLORS = {r: _SHADES[c][i] for c in ("Association", "Primary")
-          for i, r in enumerate([x for x in CATEGORY_OF if CATEGORY_OF[x] == c])}
+# one distinct colour per region (Clément 2026-12-07: the former shades of blue / orange did not
+# separate the regions); category = line style (association solid, primary dashed). Okabe-Ito
+# palette (colour-blind safe; Wong 2011, Nat Methods 8:441).
+COLORS = {"PFC": "#0072B2", "Post_parietal_Cx": "#009E73",
+          "Striate_Cx": "#D55E00", "Auditory_Cx": "#E69F00",
+          "Somatosensory_Cx": "#CC79A7", "Motor_premotor": "#000000"}
 
 
 def _bh(p):
@@ -112,7 +115,7 @@ def _annual(m, age_col, min_sessions, why=""):
 
 def region_stats(species_rows, modalities=None, hemisphere="left",
                  min_sessions=LG.MIN_SESSIONS, letters="abcdefghijkl"):
-    """Every number of Supp. Fig. 9. species_rows = longitudinal.load_figure3_data().
+    """Every number of Supp. Fig. 10. species_rows = longitudinal.load_figure3_data().
     Returns dict(curves, table (one row per estimate), lines, modalities, species, labels)."""
     from Statistics.Group_fMRI.EDNiX_longitudinal import fit_gamm
     modalities = LG.FIG3_MODALITIES if modalities is None else modalities
@@ -124,15 +127,22 @@ def region_stats(species_rows, modalities=None, hemisphere="left",
             for reg in regions:                                   # single regions
                 m, info, why = _long_rows(morph, mod, reg, [reg], age_df, age_col,
                                           hemisphere, min_sessions)
-                g = (fit_gamm(m, "log_y", age_col, min_sessions, spline_df=LG.FIG3_SPLINE_DF)
+                g = (fit_gamm(m, "log_y", age_col, min_sessions, spline_df=LG.FIG3_SPLINE_DF,
+                              candidates=LG.SUPP9_SPLINE_CANDIDATES,
+                              curve_min_sessions=LG.FIG3_CURVE_MIN_SESSIONS)
                      if not m.empty else None)
                 if g:
                     curves[(sp, mod, reg)] = dict(age=g["age_grid"],
-                                                  pct=100 * np.expm1(g["pred"] - g["pred"][0]))
+                                                  pct=100 * np.expm1(g["pred"] - g["pred"][0]),
+                                                  shape=g["shape"], method=g["method"],
+                                                  sessions_per_subject=g["sessions_per_subject_median"])
                 block.append(dict(species=sp, modality=mod, kind="region",
                                   category=CATEGORY_OF[reg], estimate=reg, left_out="",
                                   label=LABELS.get(reg, reg),
                                   gamm_p_age=g["p_age"] if g else np.nan,
+                                  curve_shape=g["shape"] if g else "",
+                                  curve_df=g["edf"] if g else np.nan,
+                                  sessions_per_subject=g["sessions_per_subject_median"] if g else np.nan,
                                   **_annual(m, age_col, min_sessions, why)))
             q = _bh([r["p"] for r in block])
             for r, qq in zip(block, q):
@@ -175,6 +185,8 @@ def _block_lines(sp, title, block):
         out.append(f"  {r['label']}: {r['pct_per_year']:+.3f} %/year "
                    f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}], P={r['p']:.3g}{extra}; "
                    f"n={r['n_subjects']} subjects, {r['n_sessions']} sessions"
+                   + (f"; curve {r['curve_shape']} (median {r['sessions_per_subject']:g} sessions/subject)"
+                      if r.get("curve_shape") else "")
                    + (f" [{r['note']}]" if r["note"] else ""))
     missing = [r["label"] for r in block if r["kind"] == "region"
                and not np.isfinite(r["pct_per_year"])]
@@ -213,7 +225,7 @@ def _block_lines(sp, title, block):
 
 
 def stats_text(st):
-    return ("Supplementary Figure 9 -- region-by-region trajectories of the Figure 3 "
+    return ("Supplementary Figure 10 -- region-by-region trajectories of the Figure 3 "
             "composites (hemisphere: " + ", ".join(st.get("hemispheres", ["?"])) + ")\n"
             "Annual change = 100*(exp(b)-1), b = slope/year of log(value) ~ age + (1|subject), ML; "
             "95% CI from b +/- 1.96 SE; single regions: BH-FDR over the 6 regions of one "
@@ -223,7 +235,7 @@ def stats_text(st):
 
 
 def draw_regions(st, out_path, panel_w=3.4, panel_h=2.7, archive_annual=True):
-    """Supp. Fig. 9 = a-f, the region curves (rows Human, Macaque; columns = Figure 3
+    """Supp. Fig. 10 = a-f, the region curves (rows Human, Macaque; columns = Figure 3
     measures). The annual-change panels (former g-l, 2026-11-24: removed from the figure
     for now) are drawn alone in <dir>/archive/<name>_annual_change_ARCHIVE.png/.pdf when
     archive_annual. Returns the paths."""
@@ -257,7 +269,7 @@ def _draw(st, out_path, panel_w, panel_h, curves=True, annual=True):
                                wspace=0.75 if annual else 0.42,
                                left=0.15 if annual else 0.11, right=0.99,
                                top=0.96 if nrows > 2 else 0.92,
-                               bottom=(0.07 if nrows > 2 else 0.14) if annual else 0.1)
+                               bottom=(0.07 if nrows > 2 else 0.14) if annual else 0.16)
         letter, empty, row_label = LG._panel_tools(fig)
         for i, sp in enumerate(species if curves else []):        # trajectories
             for c, (mod, _, _, title) in enumerate(mods):
@@ -288,7 +300,9 @@ def _draw(st, out_path, panel_w, panel_h, curves=True, annual=True):
                                 label=f"{LABELS.get(r, r)} ("
                                       f"{'assoc.' if CATEGORY_OF[r] == 'Association' else 'primary'})")
                          for r in regions]
-                    ax.legend(handles=h, fontsize=5.5, frameon=False, loc="best")
+                    # Clément 2026-12-07: one legend under the figure (it hid the curves)
+                    fig.legend(handles=h, fontsize=6, frameon=False, loc="lower center", ncol=6,
+                               bbox_to_anchor=(0.55, 0.0), handlelength=2.4)
         for i, sp in enumerate(species if annual else []):        # annual change
             for c, (mod, _, _, title) in enumerate(mods):
                 ax = fig.add_subplot(gs[r0 + i, c])

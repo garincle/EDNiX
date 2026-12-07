@@ -7,7 +7,7 @@
 
 For every dataset whose runs are both awake and anaesthetised (state rule of
 config_ednix.BIDS_CONFIGS; every state other than "awake" counts as anaesthetised, as in
-Supp. 13), the runs of the pool are split by state and each half goes through the SAME
+Supp. 15), the runs of the pool are split by state and each half goes through the SAME
 AFNI 3dttest++ as the kept / not-kept maps of Figure 5 (profiles.rerun_balanced_by_run,
 balance=False: every run of the state, no subsampling; the map drawn is the mean Fisher z,
 sub-brick 0, so its scale does not grow with n). The two maps of a dataset are then
