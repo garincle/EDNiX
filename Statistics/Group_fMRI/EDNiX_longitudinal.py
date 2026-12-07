@@ -193,7 +193,8 @@ def fit_gamm(df: pd.DataFrame,
     curvature of an age curve is not identified within subjects: a random-intercept model then
     fits it from the differences BETWEEN subjects of different ages (age-cohort confound), and
     BIC can pick a wiggly curve that follows a few individuals (Clément 2026-12-07, human Supp.
-    Fig. 9 surface, 10 subjects / 23 sessions over 85-97 y). The model is then linear.
+    Fig. 10 surface, numbered 9 before 2026-12-07; 10 subjects / 23 sessions over 85-97 y).
+    The model is then linear.
 
     Predictions use the basis of the fitted data (same knots) and the full fixed-effect
     covariance for the confidence band.
