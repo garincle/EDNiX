@@ -477,12 +477,15 @@ def site_similarity(ctx, ph):
         out = {}
         for kind in ("raw", "res"):
             prof = P if kind == "raw" else {d: fs.resid(P[d], Cs[sp_ds[d]]) for d in P}
-            same, betw = [], []
+            same, betw, same_sp = [], [], []
             for a, b in itertools.combinations(sorted(prof), 2):
                 (same if sp_ds[a] == sp_ds[b] else betw).append(fs.corr(prof[a], prof[b]))
+                if sp_ds[a] == sp_ds[b]:
+                    same_sp.append(sp_ds[a])
             out[kind] = (float(np.nanmean(same)), float(np.nanmean(betw)))
             if keep is not None:
                 keep[kind] = (np.array(same), np.array(betw))
+                keep[f"{kind}_species"] = same_sp          # species of each same-species pair (Fig. 4e colours)
         return out
 
     pairs = {"all runs": {}, "selected": {}}           # Fig. 4g dots: r of every dataset pair

@@ -1,5 +1,5 @@
 """
-Supplementary Figure 16 -- head-motion censoring scaled to the brain of each species.
+Supplementary Figure 7 -- head-motion censoring scaled to the brain of each species.
 
   a  framewise displacement (FD, Power et al. 2012) of every volume in % of the brain radius r of the
      species (rotations converted to mm at r = 50 mm (M / M_human)^(1/3)); one box per dataset
@@ -13,7 +13,7 @@ Supplementary Figure 16 -- head-motion censoring scaled to the brain of each spe
 
 Per run, the FD written by EDNiX step 1 (<root>_space-func_desc-fd.1D/.json) is used when present,
 otherwise it is recomputed from <root>_space-func_desc-motion_correction.1D (same formula).
-fd_stats gives the numbers (paper_stats.supp16), plot_supp16 draws them (paper_figures.supp16).
+fd_stats gives the numbers (paper_stats.supp7), plot_supp7 draws them (paper_figures.supp7).
 """
 import glob
 import json
@@ -108,7 +108,7 @@ def _horizontal():
     return {'orientation': 'horizontal'} if (major, minor) >= (3, 10) else {'vert': False}
 
 
-def plot_supp16(df, fd_pct, out_path):
+def plot_supp7(df, fd_pct, out_path):
     plt.rcParams.update(ps.PAPER_RC)
     keys = _order(list(fd_pct))
     labels = [f'{sp} {ps.dataset_short(b, sp)}' for sp, b in keys]

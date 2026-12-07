@@ -110,3 +110,26 @@ def test_fit_lme_boundary_fallback():
     r = fit_lme(df, 'y', 'age')
     ols = np.polyfit(df['age'], df['y'], 1)[0]
     assert r and r['slope_per_unit'] == pytest.approx(ols, rel=0.05)
+
+
+def test_curve_needs_sessions_within_subject():
+    """2026-12-07: with ~2 sessions per subject a curved age term is fitted from differences
+    between subjects (age-cohort confound): curve_min_sessions makes the curve linear; with
+    enough sessions per subject the BIC choice is unchanged."""
+    from Statistics.Group_fMRI.EDNiX_longitudinal import fit_gamm
+    rng = np.random.default_rng(5)
+    two, many = [], []
+    for i in range(10):
+        b = rng.normal(0, 1)
+        for s in range(2):                      # subject-level offsets that look like a wiggle
+            age = 85 + 1.2 * i + 0.5 * s
+            two.append(dict(subject=str(i), age=age,
+                            y=b + np.sin(age) + rng.normal(0, .05)))
+        for s in range(6):
+            age = 2.5 + 0.1 * i + 0.5 * s
+            many.append(dict(subject=str(i), age=age,
+                             y=b + 0.8 * (age - 4) ** 2 + rng.normal(0, .05)))
+    g = fit_gamm(pd.DataFrame(two), 'y', 'age', spline_df='bic', curve_min_sessions=3)
+    assert g['edf'] == 1 and g['curve_capped'] and 'linear: median 2' in g['method']
+    g = fit_gamm(pd.DataFrame(many), 'y', 'age', spline_df='bic', curve_min_sessions=3)
+    assert g['edf'] >= 2 and not g['curve_capped']

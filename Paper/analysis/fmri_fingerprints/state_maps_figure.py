@@ -16,7 +16,7 @@ One row per dataset (Mouse, Marmoset_Hori):
 
 Descriptive by design: state is nested in sessions (and, in Mouse, in the subject label)
 and the pools are small (the final-round selection keeps 10 runs per dataset), so no
-awake - anaesthetised test is drawn here; the within-animal tests are Supp. 13.
+awake - anaesthetised test is drawn here; the within-animal tests are Supp. 15.
 
 Pure functions (no file reading except the PNG renders), so the figure can be drawn on
 synthetic inputs (Paper/tests/test_state_maps_figure.py, preview script).
@@ -325,6 +325,6 @@ def _write_legend(stats, out_base, pct):
         f"{n_txt}. Arousal state is nested in sessions and acquisition protocol, and every "
         "anaesthetic regimen is pooled as 'anaesthetised'; the panels are descriptive and "
         "no awake versus anaesthetised test is made here (within-animal tests: "
-        "Supplementary Fig. 13).")
+        "Supplementary Fig. 15).")
     with open(out_base + "_legend.txt", "w", encoding="utf-8") as f:
         f.write(txt + "\n")

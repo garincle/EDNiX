@@ -1,4 +1,4 @@
-"""Paper Figure 4 and Supp. Fig. 12 (paper_stats / paper_figures sections figure4, supp12,
+"""Paper Figure 4 and Supp. Fig. 14 (paper_stats / paper_figures sections figure4, supp14,
 computed by Paper/analysis/fig4_maps) end to end on synthetic run maps: real
 profiling (profiles.compute_region_profile, percentiles P80/P20), real statistics and
 drawing, no AFNI / wb_command. 10 datasets of the 7 paper species, 14 runs each."""
@@ -94,7 +94,7 @@ def _build(tmp, monkeypatch):
     return c
 
 
-def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
+def test_paper_figure4_and_supp14(tmp_path, monkeypatch):
     pytest.importorskip("matplotlib")
     from Paper.analysis import paper_stats as pst
     from Paper.analysis import paper_figures as pfg
@@ -107,14 +107,14 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     inp = pst.Inputs()
     inp._cache["fmri"] = c
     out = str(tmp_path / "Paper")
-    res = pst.run(("figure4", "supp12"), inp, paper_dir=out)
+    res = pst.run(("figure4", "supp14"), inp, paper_dir=out)
     figs = pfg.run(res, inp, paper_dir=out)
-    for sec, folder in (("figure4", "Figure_4"), ("supp12", "Supp_Fig_12")):
+    for sec, folder in (("figure4", "Figure_4"), ("supp14", "Supp_Fig_14")):
         assert figs.get(sec), sec
         for ext in (".png", ".pdf", "_stats.xlsx", "_stats.txt"):
             assert os.path.isfile(os.path.join(out, folder, folder + ext)), (folder, ext)
-    for p in ("ab_datasets_and_phylogenetic_signal", "cd_common_profile_and_similarity",
-              "efg_heldout_and_site_similarity"):
+    for p in ("ab_datasets_and_phylogenetic_signal", "c_common_profile_and_similarity",
+              "de_heldout_and_species_gap"):
         assert os.path.isfile(os.path.join(out, "Figure_4", "panels", p + ".png")), p
     f = inp.fig4()
     t = f["ph"]["table"]
@@ -128,8 +128,11 @@ def test_paper_figure4_and_supp12(tmp_path, monkeypatch):
     assert np.isfinite(dk["all"][0]) and dk["random"].shape == (4,)
     assert np.isfinite(f["am"]["ratio"]["selected"])
     sheets = pd.read_excel(os.path.join(out, "Figure_4", "Figure_4_stats.xlsx"), sheet_name=None)
-    assert {"a_phylogeny", "e_sibling", "d_heldout_per_dataset", "ef_site_similarity",
+    assert {"b_phylogeny", "a_distances", "e_sibling", "d_heldout_per_dataset", "e_site_similarity",
             "amplitude_ratio"} <= set(sheets)
+    # e: the numbers no longer drawn (random-run gap, erosion P) are in the stats text
+    txt = open(os.path.join(out, "Figure_4", "Figure_4_stats.txt")).read()
+    assert "Panel e (bars)" in txt and "erosion P_low" in txt and "P(species labels)" in txt
     # f / g: same-species gap of the all-runs profiles equals the sibling-test gap (same statistic)
     ss = f["ss"]
     for kind in ("raw", "res"):
@@ -251,3 +254,21 @@ def test_surface_maps_resolve_to_their_own_file(tmp_path, monkeypatch):
     assert set(seen[lab]) == {"all", "selected", "bin1", "bin2", "bin3"}
     assert not np.allclose(seen[lab]["selected"], seen[lab]["all"])
     assert not np.allclose(seen[lab]["bin1"], seen[lab]["bin3"])
+
+
+def test_all_runs_surfaces_montage(tmp_path):
+    """Supp. Fig. 11 (2026-12-07): one image per dataset, the 'all' render of Figure 5."""
+    import matplotlib.pyplot as plt
+    from Paper.analysis.fmri_fingerprints import paper_panels as fpp
+    sol = {"Mouse": "Mouse", "Rat": "Rat", "Human_Babayan": "Human"}
+    pics, maps = {}, {}
+    for k, lab in enumerate(sol):
+        p = str(tmp_path / f"{lab}_all.png")
+        im = np.ones((200, 500, 3))
+        im[50:150, 60 + 10 * k:420, :] = np.random.default_rng(k).uniform(0, 1, (100, 360 - 10 * k, 3))
+        plt.imsave(p, im)
+        pics[(lab, "all")] = p
+        maps[lab] = {"all": str(tmp_path / f"{lab}_all.nii.gz")}
+    out = str(tmp_path / "supp11")
+    assert fpp.all_runs_surfaces(out, {}, maps, pics, {l: 0.5 for l in sol}, list(sol), sol, ("",)) == out
+    assert os.path.isfile(out + ".png") and "all runs" in open(out + ".txt").read()

@@ -24,7 +24,7 @@ Entry keys
               (default: the producer file)
 
 Coverage: Fig. 2 (validation paragraph), Fig. 3 (longitudinal; human association vs primary
-in g-i since 2026-11-29), Supp. Fig. 7 (FreeSurfer), Fig. 4 / Supp. Figs. 11-13 (run
+in g-i since 2026-11-29), Supp. Fig. 8 (FreeSurfer), Fig. 4 / Supp. Figs. 13-15 (run
 selection), Fig. 6 (FDG and multimodal fingerprints; prefixes of the V5 text, to update when
 the Fig. 6 paragraph is rewritten). Numbers without an entry appear in the 'untraced' sheet.
 """
@@ -44,8 +44,8 @@ F3 = 'Figure_3/Figure_3_stats.xlsx'
 VAL = 'Validation/validation_morphometry.xlsx'
 F2 = 'Figure_2/Figure_2_stats.xlsx'
 XS = 'Supplementary_stats/extra_stats.txt'
-S14 = 'Supp_Fig_07/Supp_Fig_07_stats.xlsx'
-S15 = 'Supp_Fig_08/Supp_Fig_08_stats.xlsx'
+S14 = 'Supp_Fig_08/Supp_Fig_08_stats.xlsx'
+S15 = 'Supp_Fig_09/Supp_Fig_09_stats.xlsx'
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -99,15 +99,15 @@ def s14(measure, column):
 
 cm2 = (lambda v: v / 100.0)          # mm² -> cm²
 
-# ── Fig. 4 / Supp. 11-13 (run selection) and Fig. 6 (FDG) ───────────────────
+# ── Fig. 4 / Supp. 13-15 (run selection) and Fig. 6 (FDG) ───────────────────
 SEL = A + 'fmri_fingerprints/selection_validation.py'
 PSTATS = A + 'paper_stats.py'
 MMF = A + 'library/multimodal_figure.py'
 PETD = A + 'library/pet_datasets.py'
 CFG_SEL = 'Paper/run_selection/config_ednix.py'
 F4 = 'Figure_4/Figure_4_stats.xlsx'
-S11 = 'Supp_Fig_11/Supp_Fig_11_stats.xlsx'
-S13 = 'Supp_Fig_13/Supp_Fig_13_stats.xlsx'
+S11 = 'Supp_Fig_13/Supp_Fig_13_stats.xlsx'
+S13 = 'Supp_Fig_15/Supp_Fig_15_stats.xlsx'
 F6 = 'Figure_6/Figure_6_stats.xlsx'
 
 
@@ -338,23 +338,23 @@ CLAIMS = [
     dict(id='F3.legend.hum.sessions', figure='Fig. 3 legend', what='human sessions in the trajectories', prefix='and 10 humans (',
          source=f3('Human', 'surface', 'n_sessions'), producer=(LONG, 'figure3_stats', 'n_sessions=len(rdf)')),
 
-    # ═════════════ Supp. Fig. 7 -- EDNiX vs FreeSurfer, human (BIDS_Park); PR #77
-    dict(id='S14.n', figure='Supp. Fig. 7', what='subjects with both FreeSurfer and EDNiX values', prefix='(latest session; n = ',
+    # ═════════════ Supp. Fig. 8 -- EDNiX vs FreeSurfer, human (BIDS_Park); PR #77
+    dict(id='S14.n', figure='Supp. Fig. 8', what='subjects with both FreeSurfer and EDNiX values', prefix='(latest session; n = ',
          source=s14('Surface area', 'n'), producer=(FS, 'agreement', 'return dict(n=n'), data=['BIDS_Park']),
     ] + [
-    dict(id=f'S14.{tag}.{q}', figure='Supp. Fig. 7', what=f'{meas}: {q}', prefix=pre, k=k, within='FreeSurfer recon-all',
+    dict(id=f'S14.{tag}.{q}', figure='Supp. Fig. 8', what=f'{meas}: {q}', prefix=pre, k=k, within='FreeSurfer recon-all',
          source=s14(meas, col), producer=(FS, 'agreement', key))
     for meas, tag, pre in (('Surface area', 'area', 'agreement between EDNiX and FreeSurfer was r = '),
                            ('Volume', 'vol', ') for surface area, r = '),
                            ('Thickness', 'thick', ') for grey-matter volume and r = '))
     for q, k, col, key in (('Pearson r', 0, 'pearson_r', 'pearson_r=r'), ('ICC(C,1)', 1, 'icc_c1', 'icc_c1=ic'))
     ] + [
-    dict(id=f'S14.{tag}.bias', figure='Supp. Fig. 7', what=f'{meas}: Bland-Altman bias (%)',
+    dict(id=f'S14.{tag}.bias', figure='Supp. Fig. 8', what=f'{meas}: Bland-Altman bias (%)',
          prefix='(EDNiX - FreeSurfer, % of the mean) of ', k=k, source=s14(meas, 'bias_pct'),
          producer=(FS, 'agreement', 'bias_pct=bias'))
     for k, (meas, tag) in enumerate((('Surface area', 'area'), ('Volume', 'vol'), ('Thickness', 'thick')))
     ] + [
-    dict(id='S14.thick.vertexdef.bias', figure='Supp. Fig. 7', what='thickness bias with the EDNiX definition on FreeSurfer surfaces (%)',
+    dict(id='S14.thick.vertexdef.bias', figure='Supp. Fig. 8', what='thickness bias with the EDNiX definition on FreeSurfer surfaces (%)',
          prefix='on the FreeSurfer surfaces, the thickness offset was ',
          source=s14('Thickness (FreeSurfer surfaces, EDNiX definition)', 'bias_pct'), producer=(FS, 'fs_measures', 'thick_v.append')),
 
@@ -380,15 +380,15 @@ CLAIMS = [
          prefix='(each P ≤ ', source=dict(compute=lambda src: float(src.sheet(F4, 'b_pair_class_p')
                                                                    ['p_selected_vs_random'].max()), file=F4),
          tol=0.0005, producer=(SEL, 'heldout', 'p_cls = np.array')),
-    # Supp. Fig. 11b: raw species gap
-    dict(id='S11b.gap.sel', figure='Supp. Fig. 11b', what='raw species gap, selected runs',
+    # Supp. Fig. 13b: raw species gap
+    dict(id='S11b.gap.sel', figure='Supp. Fig. 13b', what='raw species gap, selected runs',
          prefix='than for 10 random runs per dataset (', source=dict(file=S11, sheet='b_species_gap_raw',
                                                                    column='gap', where=dict(pool='selected')),
          producer=(SEL, 'raw_gap_table', 'gap=[')),
-    dict(id='S11b.gap.rand', figure='Supp. Fig. 11b', what='raw species gap, random draws (median)',
+    dict(id='S11b.gap.rand', figure='Supp. Fig. 13b', what='raw species gap, random draws (median)',
          prefix='than for 10 random runs per dataset (', k=1,
          source=_random_median(S11, 'b_species_gap_raw', 'gap'), producer=(SEL, 'raw_gap_table', 'gap=[')),
-    dict(id='S11b.gap.p', figure='Supp. Fig. 11b', what='raw species gap, selected vs random P',
+    dict(id='S11b.gap.p', figure='Supp. Fig. 13b', what='raw species gap, selected vs random P',
          prefix='than for 10 random runs per dataset (', k=2,
          source=dict(file=S11, sheet='b_species_gap_raw', column='p_selected_vs_random', where=dict(pool='selected')),
          producer=(SEL, 'species_signal', 'p_vs_random=float((1 + np.sum(rr')),
@@ -405,11 +405,11 @@ CLAIMS = [
     dict(id='F4.d.pvs', figure='Fig. 4d', what='species gap, selected vs random P',
          prefix='comparable to that of random runs (median ', k=1,
          source=_share_random_ge_selected(F4, 'd_species_signal', 'gap'), producer=(SEL, 'species_signal', 'p_vs_random=float(')),
-    # Supp. Fig. 13c: units kept per state
-    dict(id='S13c.marmoset.awake', figure='Supp. Fig. 13c', what='Marmoset_Hori: units kept awake',
+    # Supp. Fig. 15c: units kept per state
+    dict(id='S13c.marmoset.awake', figure='Supp. Fig. 15c', what='Marmoset_Hori: units kept awake',
          prefix='(marmoset: ', source=dict(file=S13, sheet='c_kept_by_state', column='kept_awake',
                                            where=dict(label='Marmoset_Hori')), producer=(PSTATS, '_kept_by_state', 'kept_awake=ka')),
-    dict(id='S13c.marmoset.anaesth', figure='Supp. Fig. 13c', what='Marmoset_Hori: units kept anaesthetised',
+    dict(id='S13c.marmoset.anaesth', figure='Supp. Fig. 15c', what='Marmoset_Hori: units kept anaesthetised',
          prefix='(marmoset: ', k=1, source=dict(file=S13, sheet='c_kept_by_state', column='kept_anaesthetised',
                                                 where=dict(label='Marmoset_Hori')), producer=(PSTATS, '_kept_by_state', 'kept_anaesthetised=kn')),
     # Fig. 4e: phylogenetic gradient
@@ -495,7 +495,7 @@ METHODS = [
               'until 2026-11-24); the Methods must name the regions summed'),
     dict(id='M.long.regions', quote='association cortex', kind='constant', file=LONG, name='FIG3_MAIN_REGIONS',
          expected={'Human': 'Association', 'Macaque': 'Association'},
-         note='Fig. 3 a-f: association cortex, both species; primary cortex = Supp. Fig. 8'),
+         note='Fig. 3 a-f: association cortex, both species; primary cortex = Supp. Fig. 9'),
     dict(id='M.long.hemisphere', quote='left hemisphere', kind='default', file=LONG, func='figure3_stats',
          arg='hemisphere', expected='left',
          note='Fig. 3 a-f use the LEFT hemisphere only: the Methods / legend must say so (quote absent = not stated)'),

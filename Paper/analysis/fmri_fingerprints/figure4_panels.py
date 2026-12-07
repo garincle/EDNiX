@@ -233,7 +233,12 @@ def fig4a_common_profile(vecs, dist_df, species_of_label, common, order, region_
     return out
 
 
-def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, frame=False, top_labels=True):
+# Colour scale of every dataset x dataset r matrix drawn diverging (Fig. 4c residuals, Supp. Fig. 14b raw profiles):
+# one fixed range, so that the two colour bars are the same (Clément 2026-12-07). None = +/- max |r| of the matrix.
+MATRIX_VLIM = 1.0
+
+
+def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, frame=False, top_labels=True, vlim=None):
     """Dataset x dataset r = 1 - D, names above the matrix and on the left.
     diverging: colour scale centred on 0 (RdBu_r, +/- max |r|) -- for residuals, whose
     sign is meaningful; otherwise viridis over [min, max] (raw profiles, all r > 0).
@@ -246,7 +251,7 @@ def _matrix_r(ax, cax, D, species_of_label, annotate=True, diverging=False, fram
     np.fill_diagonal(M, np.nan)
     n = len(labels)
     if diverging:
-        hi = float(np.nanmax(np.abs(M)))
+        hi = float(vlim) if vlim else float(np.nanmax(np.abs(M)))
         lo, cmap = -hi, plt.get_cmap("RdBu_r").with_extremes(bad="white")
     else:
         lo, hi = np.nanmin(M), np.nanmax(M)

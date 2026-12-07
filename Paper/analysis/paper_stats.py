@@ -27,40 +27,42 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
   supp4     acquisition parameters          the <= 4 parameters reported for every fMRI dataset
   supp5     anatomical QC                   per dataset summary of every panel
   supp6     functional QC                   per dataset summary of every panel
-  (supp7    FreeSurfer vs EDNiX, human      validation/supp_freesurfer_comparison.py, not here)
-  supp8     Fig. 3 with primary cortex      spline LMM, linear LME, both species (Fig. 3 a-f
+  supp7     head-motion censoring scaled    per dataset: FD (Power) in % of the brain radius, % censored
+            to brain size (2026-12-02)         at strict / medium / loose, runs excluded at loose
+  (supp8    FreeSurfer vs EDNiX, human      validation/supp_freesurfer_comparison.py, not here)
+  supp9     Fig. 3 with primary cortex      spline LMM, linear LME, both species (Fig. 3 a-f
                                             shows association cortex)
-  supp9    Fig. 3 region by region         annual change (log LMM) of every region, every
+  supp10    Fig. 3 region by region         annual change (log LMM) of every region, every
                                             composite and every leave-one-region-out composite
-  supp10    behaviour of the selection      convergence, consensus by dataset, invariance
-  supp11    selection vs variability levels animal / session gaps vs random subsets
-  supp12    proximity of the datasets       sibling rank of every dataset, raw similarity
+  supp11    seed maps of all runs           per dataset: n runs, colour range (renders of Figure 5)
+            (Clément 2026-12-07)
+  supp12    behaviour of the selection      convergence, consensus by dataset, invariance
+  supp13    selection vs variability levels animal / session gaps vs random subsets
+  supp14    proximity of the datasets       sibling rank of every dataset, raw similarity
                                             (all-runs 3D maps); K with the datasets as tips in
                                             the tables only
-  supp13    scores and arousal state        selection scores; r with the criterion by state;
+  supp15    scores and arousal state        selection scores; r with the criterion by state;
                                             units kept per state
-  supp14    run dispersion and QC           SD of r with the kept map; QC meta-analysis
-  supp15    FDG difference, every pair of   difference of the group means a - b and region-wise test
+  supp16    run dispersion and QC           SD of r with the kept map; QC meta-analysis
+  supp17    FDG difference, every pair of   difference of the group means a - b and region-wise test
             datasets (Clément 2026-12-02)      (BH-FDR within pair): each human - each macaque, and the
                                                two datasets of each species
-  supp16    head-motion censoring scaled    per dataset: FD (Power) in % of the brain radius, % censored
-            to brain size (2026-12-02)         at strict / medium / loose, runs excluded at loose
   (retired 2026-11-29, not in SECTIONS, runnable by name:)
   fdg_pairs FDG profile similarity          pairs of subjects by class, label-permutation test
-            (former supp15, renamed 2026-12-02 when supp15 became the pair differences)
+            (former supp15, renamed 2026-12-02 when supp15, now supp17, became the pair differences)
   state_maps awake vs anaesthetised         per state (datasets with both): n runs / animals,
                                             r between state profiles, animal-pair r (descriptive)
   stable1   acquisition parameters          per dataset: n, field, scanner, TR, TE, flip, voxel,
                                             volumes, duration, arousal state; implausible TRs flagged
 
-fMRI statistics (figure4, figure5, supp10-supp14) read only the saved run selection
+fMRI statistics (figure4, figure5, supp11-supp16) read only the saved run selection
 (Statistics/Group_fMRI/run_selection, <FMRI_SELECTION_ROOT>/07_state), with the settings
 of fmri_fingerprints/settings.py: the functions and the settings are those of the former
 Fig5 pipeline (sensitivity_analysis/fmri_selection/exploration_pipeline.py), so every
 number is the one that pipeline wrote (checked on synthetic data: validation/).
 
     python paper_stats.py                  # every figure
-    python paper_stats.py figure4 supp12   # some figures
+    python paper_stats.py figure4 supp14   # some figures
 Everything (statistics and figures): run_paper.py.
 """
 import os
@@ -83,18 +85,20 @@ FIG4_HELDOUT_SPLITS = 50
 FIG4_HELDOUT_DRAWS = 200
 FIG4_PROFILES = "all"
 
+# Order of the supplementary figures (Clément 2026-12-07): head-motion censoring right after the functional QC
+# (supp7, was supp16); FreeSurfer = Supp. 8 (standalone script); supp11 = NEW seed maps of all runs.
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
-            "supp3", "supp4", "supp5", "supp6", "supp8", "supp9", "supp10", "supp11", "supp12",
-            "supp13", "supp14", "supp15", "supp16", "stable1")
+            "supp3", "supp4", "supp5", "supp6", "supp7", "supp9", "supp10", "supp11", "supp12", "supp13",
+            "supp14", "supp15", "supp16", "supp17", "stable1")
 # Removed from the paper on 2026-11-29 (Clément); still runnable by name: run(("fdg_pairs",))
 RETIRED = ("fdg_pairs", "state_maps")
 FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               figure4="Figure_4", figure5="Figure_5", figure6="Figure_6", supp1="Supp_Fig_01",
               supp2="Supp_Fig_02", supp3="Supp_Fig_03", supp4="Supp_Fig_04",
               supp5="Supp_Fig_05",
-              supp6="Supp_Fig_06", supp8="Supp_Fig_08", supp9="Supp_Fig_09", supp10="Supp_Fig_10",
-              supp13="Supp_Fig_13", supp12="Supp_Fig_12", supp11="Supp_Fig_11",
-              supp14="Supp_Fig_14", supp15="Supp_Fig_15", supp16="Supp_Fig_16",
+              supp6="Supp_Fig_06", supp7="Supp_Fig_07", supp9="Supp_Fig_09", supp10="Supp_Fig_10",
+              supp11="Supp_Fig_11", supp12="Supp_Fig_12", supp13="Supp_Fig_13", supp14="Supp_Fig_14",
+              supp15="Supp_Fig_15", supp16="Supp_Fig_16", supp17="Supp_Fig_17",
               state_maps="Supp_Fig_awake_anaesthetised_retired",
               fdg_pairs="Supp_Fig_FDG_pair_similarity_retired",
               stable1="Supp_Table_01")
@@ -164,7 +168,7 @@ class Inputs:
 
     def fmri(self):
         """Saved selection + shared objects (fmri_fingerprints.context) + the group
-        fingerprints used by Figure 4 and Supp. 10 (fmri_group)."""
+        fingerprints used by Figure 4 and Supp. 12 (fmri_group)."""
         def load():
             from Paper.analysis.fmri_fingerprints import context
             c = context.prepare(context.load_state(self.fmri_root))
@@ -173,7 +177,7 @@ class Inputs:
         return self._get("fmri", load)
 
     def fig4(self):
-        """Figure 4 / Supp. 12 analyses on the 3D group maps of the selection
+        """Figure 4 / Supp. 14 analyses on the 3D group maps of the selection
         (fig4_maps): phylogenetic signal of the all-runs maps, dataset profiles,
         K with the datasets as tips, sibling test, amplitude harmonisation, held-out
         split-half test of the selection (run vectors)."""
@@ -195,7 +199,7 @@ class Inputs:
 # Shared fMRI objects (same code as fingerprints.make_fingerprint_figures)
 # ═══════════════════════════════════════════════════════════════════════════
 def fmri_group(c):
-    """Group fingerprints of every dataset and what Figure 4 and Supp. 10 share:
+    """Group fingerprints of every dataset and what Figure 4 and Supp. 12 share:
       vecs_all   {label: scaled group profile} of the Figure 4 group maps
                  (context.prepare: round-final KEPT maps, PHYLOGENY_USE_FINAL_ROUND)
       dist_all   per dataset r / 1 - r with the LOSO consensus and with Human
@@ -288,33 +292,33 @@ def figure3(inp):
 def figure4(inp):
     """One message: retrosplenial connectivity follows a profile shared by mammals, its
     departures follow the phylogeny, and EDNiX measures them reproducibly across sites.
-    Layout of 2026-12-04 afternoon (Clément, flip):
-       a  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm.
-       b  every dataset, all runs (dashed) vs selected runs (species colour), r(all) / r(sel) with the LOSO
+    Layout of 2026-12-07 (Clément):
+       a  every dataset, all runs (dashed) vs selected runs (species colour), r(all) / r(sel) with the LOSO
           consensus, grouped by species; below, no letter: common profile with the IQR across species
-       c  dataset x dataset similarity of the residuals
+       b  K_mult of the all-runs maps (profiles, LOSO residuals), exact P over 7! perm. (right of a)
+       c  dataset x dataset similarity of the residuals (right of the common profile)
        d  held-out split-half test: runs chosen on half of the regions, measured on the
           other half (within-dataset run-to-run r, r with the other species), vs random
           runs of the same number (violins)
-       e  gap mean r same species (other site) - mean r different species, profiles and residuals, all runs and
-          selected, vs the null of shuffled species labels (sibling test)
-       f  mean r same / different species, all runs and selected (bars, dots = dataset pairs): the selection
-          raises all r but keeps the gap; erosion P vs random runs
-    The amplitude ratio stays in the tables. a-c, e, f: 3D group maps (fig4_maps);
+       e  mean r same species (other site) / different species, profiles and residuals, all runs and selected
+          (bars, dots = dataset pairs); bracket = gap with its P (species labels shuffled, sibling test). The gap of
+          random runs and the erosion P are written in the stats only (former e/f merged 2026-12-07)
+    The amplitude ratio stays in the tables. a-c, e: 3D group maps (fig4_maps);
     d: per-run vectors (the objects the selection scores). Former panels in
     Paper/analysis/archive/fig4_exploration."""
     f = inp.fig4()
     ctx, ph, pr, sib, am, ho, ss = f["ctx"], f["ph"], f["pr"], f["sib"], f["am"], f["ho"], f["ss"]
-    lines = list(ctx.log.lines)
+    from Paper.analysis.fig4_maps import paper_panels as pp4
+    lines = list(ctx.log.lines) + pp4.site_gap_lines(ss, sib["sibling"])
     tables = dict(
-        b_distances=pr["dist"].merge(f["pr_sel"]["dist"][["label", "r_consensus"]].rename(
+        a_distances=pr["dist"].merge(f["pr_sel"]["dist"][["label", "r_consensus"]].rename(
             columns={"r_consensus": "r_consensus_selected"}), on="label", how="left"),
-        a_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
+        b_phylogeny=ph["table"][ph["table"].analysis == "3D maps"],
         c_residual_similarity_matrix=_labelled(1 - pr["D_res"]),
         e_sibling=sib["table"],
         d_heldout_summary=ho["table"],
         d_heldout_per_dataset=ho["per_dataset"],
-        ef_site_similarity=ss["table"],
+        e_site_similarity=ss["table"],
         amplitude_ratio=am["table"][am["table"].measure == "amp_ratio_within_between"],
         amplitude_per_dataset=am["amp"].reset_index().rename(columns={"index": "dataset"}))
     return dict(tables=tables, lines=lines, draw=f)
@@ -470,7 +474,7 @@ def supp6(inp):
                 lines=lines, draw=dict(df=df))
 
 
-def supp8(inp):
+def supp9(inp):
     """Figure 3 a-f with primary cortex (lg.FIG3_SUPP_REGIONS), both species; same data,
     models and inset rule as Figure 3."""
     from Paper.analysis.library import longitudinal as lg
@@ -480,7 +484,7 @@ def supp8(inp):
                 draw=dict(stats=st))
 
 
-def supp9(inp):
+def supp10(inp):
     """Every region of the Fig. 3 composites, both species and measures: spline-LMM
     trajectories, annual change, leave-one-region-out (library/longitudinal_regions.py)."""
     from Paper.analysis.library import longitudinal_regions as lr
@@ -489,7 +493,7 @@ def supp9(inp):
                 text=lr.stats_text(st), draw=dict(stats=st))
 
 
-def supp10(inp):
+def supp12(inp):
     """a  convergence of the iterative selection (F1e)
        b  regional profile of every dataset (all runs) and the consensus (F1c)
        c  invariance of every region; regions used by the score (F5)"""
@@ -520,7 +524,17 @@ def supp10(inp):
         names="region") if per else f1c, c_region_invariance=inv), lines=lines, draw={})
 
 
-def supp13(inp):
+def supp11(inp):
+    """Group seed maps of all runs (no selection), one per dataset: n runs, map path, colour range (the renders of
+    Figure 5, so the colours of a dataset read the same in both figures)."""
+    r = figure5(inp)
+    t = r["tables"]["datasets"][["label", "species", "n_units", "map_all", "colour_range"]]
+    lines = [r["lines"][0]] + [f"  {x.label}: all {x.n_units} runs; range +/-{x.colour_range:.3g}"
+                               for x in t.itertuples()]
+    return dict(tables=dict(datasets=t), lines=lines, draw=r["draw"])
+
+
+def supp15(inp):
     """a  selection score of every unit, per dataset (F3)
        b  r of every run with its dataset's final-round selection criterion, by arousal
           state; within-animal sign-flip test (F8b / 6c)
@@ -601,7 +615,7 @@ def _kept_by_state(d, labels):
 STATE_MAPS_POOL = "kept"
 
 
-def supp16(inp):
+def supp7(inp):
     """Head-motion censoring scaled to the brain of each species (library/fd_censoring_figure.py):
     per dataset, FD in % of the brain radius, % of volumes censored and runs left out at the
     strict / medium / loose levels, from the FD files of EDNiX step 1."""
@@ -643,7 +657,7 @@ def state_maps(inp):
                 lines=lines, draw=dict(stats=res, pct=(idx or {}).get("pct", 90.0)))
 
 
-def supp12(inp):
+def supp14(inp):
     """Proximity of the datasets (all-runs 3D maps, as Fig. 4): a every dataset row by row
     with its sibling (F16b) and sibling test on 1 - r; b similarity of the raw profiles;
     c K_mult with the datasets as tips (polytomy per species), all / random / selected."""
@@ -659,7 +673,7 @@ def supp12(inp):
                 lines=lines, draw=dict(sibling=sib))
 
 
-def supp11(inp):
+def supp13(inp):
     """a  inter-run / inter-session / inter-animal similarity, selected runs vs random
           subsets of the same size (F20)"""
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
@@ -681,7 +695,7 @@ def supp11(inp):
                 draw=dict(vt=vt, vdraws=vdraws))
 
 
-def supp14(inp):
+def supp16(inp):
     """a  SD across runs of r with the dataset's kept group map (F9)
        b  external QC vs that r: per-dataset correlations, meta-analysis (F10)"""
     from Paper.analysis.fmri_fingerprints import profile_stats as fa
@@ -724,7 +738,7 @@ def supp14(inp):
     return dict(tables=tables, lines=lines, draw=draw)
 
 
-def supp15(inp):
+def supp17(inp):
     """Regional FDG difference between every pair of datasets (Clément 2026-12-02): each human dataset minus each
     macaque dataset (sign of Figure 6f) and the two datasets of each species; difference of the group means and
     region-wise test of a vs b (multimodal_figure.TEST, BH-FDR across regions within the pair)."""

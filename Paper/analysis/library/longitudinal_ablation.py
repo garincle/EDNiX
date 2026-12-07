@@ -51,10 +51,10 @@ Statistics, per species x modality (surface area, thickness, volume)
     6. Fig. 3j-l (macaque) / Fig. 3g-i (human): association vs primary paired t-test,
        recomputed in each mode (t, P, d_z).
 
-Outputs (paper_stats.supp8 / paper_figures.supp8, run_paper.py supp8)
-    <PAPER_DIR>/Supp_Fig_08/Supp_Fig_08.pdf|png
-    <PAPER_DIR>/Supp_Fig_08/Supp_Fig_08_stats.xlsx   sheets summary, assoc_primary, paired_values
-    <PAPER_DIR>/Supp_Fig_08/Supp_Fig_08_stats.txt
+Outputs (paper_stats.supp9 / paper_figures.supp9, run_paper.py supp9)
+    <PAPER_DIR>/Supp_Fig_09/Supp_Fig_09.pdf|png
+    <PAPER_DIR>/Supp_Fig_09/Supp_Fig_09_stats.xlsx   sheets summary, assoc_primary, paired_values
+    <PAPER_DIR>/Supp_Fig_09/Supp_Fig_09_stats.txt
 """
 import glob
 import os
@@ -337,7 +337,7 @@ def assoc_primary_both(morph, age_df, species):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# STEP 6 -- all species and modalities; text of Supp_Fig_08_stats.txt
+# STEP 6 -- all species and modalities; text of Supp_Fig_09_stats.txt
 # ══════════════════════════════════════════════════════════════════════════════
 def ablation_stats(rows, n_boot=N_BOOT):
     """rows = load_ablation_data(). Returns dict(summary, assoc, paired, lines, matched)."""
@@ -368,7 +368,7 @@ def _p(p):
 
 
 def result_lines(summary, assoc):
-    L = ['Supp. Fig. 8 -- longitudinal vs cross-sectional processing of the same scans',
+    L = ['Supp. Fig. 9 -- longitudinal vs cross-sectional processing of the same scans',
          f'{REGION}, level 1, left hemisphere, subjects with >= 2 matched sessions; LMM '
          'metric ~ age + (1|subject), ML; ratios = cross-sectional / longitudinal; '
          'delta = longitudinal - cross-sectional; paired subject bootstrap 95% CI and P.', '']
@@ -403,7 +403,7 @@ def result_lines(summary, assoc):
 # ══════════════════════════════════════════════════════════════════════════════
 # STEP 7 -- drawing
 # ══════════════════════════════════════════════════════════════════════════════
-def draw_supp15(res, out_base):
+def draw_supp17(res, out_base):
     """a-f: per-subject values in both modes (species rows, modality columns; solid =
     longitudinal, dashed grey = cross-sectional, same scans; key above the first row). g: within-subject residual
     SD ratio (cross / long) with bootstrap 95% CI. h: slope in % per year, both modes."""

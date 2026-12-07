@@ -169,7 +169,8 @@ def fit_gamm(df: pd.DataFrame,
              age_col: str,
              min_sessions: int = MIN_SESSIONS,
              spline_df=4,
-             candidates=SPLINE_DF_CANDIDATES) -> dict:
+             candidates=SPLINE_DF_CANDIDATES,
+             curve_min_sessions=None) -> dict:
     """
     Mixed model with an unpenalised age basis and a subject random intercept
     (metric ~ f(age) + (1|subject)), fitted by ML.
@@ -186,6 +187,14 @@ def fit_gamm(df: pd.DataFrame,
     (chi2, df degrees of freedom). After a BIC choice this P is conditional on the choice
     (anti-conservative): the linear mixed-model slope (fit_lme) is the confirmatory test.
     Non-linearity: LRT chosen model vs linear-age model (df - 1); NaN when linear is chosen.
+
+    curve_min_sessions (None = off): a curved age term (df > 1) is only a candidate when the
+    median number of sessions per subject reaches this value. With ~2 sessions per subject the
+    curvature of an age curve is not identified within subjects: a random-intercept model then
+    fits it from the differences BETWEEN subjects of different ages (age-cohort confound), and
+    BIC can pick a wiggly curve that follows a few individuals (Clément 2026-12-07, human Supp.
+    Fig. 10 surface, numbered 9 before 2026-12-07; 10 subjects / 23 sessions over 85-97 y).
+    The model is then linear.
 
     Predictions use the basis of the fitted data (same knots) and the full fixed-effect
     covariance for the confidence band.
@@ -209,6 +218,10 @@ def fit_gamm(df: pd.DataFrame,
     ll0, _, _, _ = _ml_random_intercept(y, np.ones((n, 1)), groups)
     fits, bic = {}, {}
     ks = list(candidates) if spline_df == 'bic' else [1, int(spline_df)]
+    sess_med = float(pd.Series(groups).value_counts().median())
+    curve_capped = bool(curve_min_sessions) and sess_med < curve_min_sessions
+    if curve_capped:
+        ks = [1]
     for k in dict.fromkeys(ks):
         try:
             X, Xg = _age_basis(age_z, grid_z, k)
@@ -220,7 +233,11 @@ def fit_gamm(df: pd.DataFrame,
         bic[k] = -2.0 * ll + (k + 1) * np.log(n)
     if not fits:
         return None
-    if spline_df == 'bic':
+    if curve_capped:
+        dof = 1
+        rule = (f"linear: median {sess_med:g} sessions per subject < {curve_min_sessions} "
+                f"(curvature not identified within subjects)")
+    elif spline_df == 'bic':
         dof = min(bic, key=bic.get)
         rule = f"df chosen by BIC among {list(candidates)}"
     else:
@@ -240,7 +257,7 @@ def fit_gamm(df: pd.DataFrame,
         p_nonlinear=float(chi2.sf(lr_nl, dof - 1)) if dof > 1 else np.nan, lr_nonlinear=lr_nl,
         edf=float(dof), shape=shape, bic={int(k): float(v) for k, v in bic.items()},
         method=f'{kind.split(" (")[0]}, {shape} age basis ({rule}), LRT vs intercept-only',
-        n=n,
+        n=n, sessions_per_subject_median=sess_med, curve_capped=curve_capped,
     )
 
 def fit_lme(df: pd.DataFrame,

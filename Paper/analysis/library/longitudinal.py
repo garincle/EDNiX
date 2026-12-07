@@ -1,5 +1,5 @@
 """
-EDNiX longitudinal morphometry (Figure 3, Supplementary Figure 7)
+EDNiX longitudinal morphometry (Figure 3, Supplementary Figure 8)
 ==================================================================
 Dataset formatting (Macaque BIDS_Zhu_Garin, Human BIDS_Park), trajectories and the
 association vs primary analysis. Former analysis/Figure_3_longitudinal.py.
@@ -88,19 +88,26 @@ ASSOCIATION_REGIONS = [
 ]
 
 # FIG 3 a-f: cortex shown per species (Clement, 2026-11-24): association cortex in both
-# species; primary cortex of both species in Supplementary Fig. 8 (paper_stats.supp8),
-# every region in Supplementary Fig. 9 (library/longitudinal_regions.py).
+# species; primary cortex of both species in Supplementary Fig. 9 (paper_stats.supp9),
+# every region in Supplementary Fig. 10 (library/longitudinal_regions.py).
 # A composite = the regions of the set, summed (surface, volume) or surface-weighted
 # mean (thickness), finest atlas level among FIG3_COMPOSITE_LEVELS, left hemisphere.
 FIG3_REGION_SETS = {'Primary': PRIMARY_REGIONS, 'Association': ASSOCIATION_REGIONS}
 FIG3_MAIN_REGIONS = {'Human': 'Association', 'Macaque': 'Association'}
 FIG3_SUPP_REGIONS = {'Human': 'Primary', 'Macaque': 'Primary'}
 FIG3_COMPOSITE_LEVELS = (3, 4, 2)
-# Complexity of the age curve of every longitudinal panel (Fig. 3, Supp. Figs. 8-9),
+# Complexity of the age curve of every longitudinal panel (Fig. 3, Supp. Figs. 9-10),
 # fixed a priori (2026-11-24): chosen by BIC among linear, quadratic, cubic and cubic
 # spline with one knot (EDNiX_longitudinal.fit_gamm). The former fixed df = 4 spline
 # over-fitted the human data (10 subjects, ~2 sessions each). Same rule in both species.
 FIG3_SPLINE_DF = 'bic'
+# 2026-12-07 (Clément: oscillating human curves of Supp. Fig. 10 over 85-97 y): a curved age term
+# is only a BIC candidate when subjects have >= FIG3_CURVE_MIN_SESSIONS sessions (median); below,
+# the curve is linear (human Park: ~2 sessions per subject; macaques ~10, unaffected). None = off.
+FIG3_CURVE_MIN_SESSIONS = 3
+# Supp. Fig. 10 single-region curves: smaller regions, noisier than the composites -> at most
+# quadratic (no cubic / one-knot spline: plateau + bump shapes of PPC, somatosensory, motor).
+SUPP9_SPLINE_CANDIDATES = (1, 2)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1139,7 +1146,8 @@ def _fit_fig3_panels(species_rows, region, atlas_level, hemisphere, min_sessions
             rdf = m[m['region'] == reg].copy()
             fits[(sp, mod)] = dict(rdf=rdf, age_col=age_col, region=reg, info=info,
                                    gamm=fit_gamm(rdf, metric_col, age_col, min_sessions,
-                                                 spline_df=FIG3_SPLINE_DF),
+                                                 spline_df=FIG3_SPLINE_DF,
+                                                 curve_min_sessions=FIG3_CURVE_MIN_SESSIONS),
                                    lme=fit_lme(rdf, metric_col, age_col, min_sessions))
     return fits
 

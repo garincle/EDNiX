@@ -11,7 +11,14 @@ Read from the raw BIDS tree only (never from EDNiX outputs): for every image,
   a  resting-state fMRI, datasets of Figures 4-5 (paper_data.FUNC_DATASETS); the BOLD
      files are those the run selection reads (endfmri of config_ednix.BIDS_CONFIGS),
      the arousal state is the one given there.
-  b  anatomy, datasets of Figure 2 (paper_data.ANAT_DATASETS), T1w and T2w images.
+  b  anatomy, datasets of Figure 2 (paper_data.ANAT_DATASETS) and the anatomy of every other
+     dataset of the paper (TABLE_ANAT_EXTRA: anaesthetised macaques, FDG macaques, Dog Knee),
+     T1w and T2w images.
+  c  FDG-PET, datasets of Figure 6 (multimodal_figure.PET_DATASETS): tracer, scanner, frames,
+     voxel, matrix, injected activity (Clément 2026-12-07: "il manque des datasets").
+Scanner names are shortened (manufacturer + model, _scanner_short); a dataset with more than
+SCANNER_MAX_LIST models (multi-site rodent datasets) is summarised as "<manufacturer> (n
+models)"; the full list stays in the per-image sheet.
 
 Per dataset: n subjects / sessions / images, field strength, scanner, TR, TE, flip
 angle, voxel size, matrix, volumes and duration (fMRI): median and [min-max] across
@@ -40,6 +47,22 @@ MM = 1.0 / 25.4
 TR_RANGE = (0.1, 10.0)          # s; a TR outside is a unit error in the sidecar
 TR_TOLERANCE = 0.05             # sidecar vs NIfTI header
 ANAT_SUFFIXES = ("T1w", "T2w")
+# anatomy of the paper datasets that are not in Figure 2 (Supp. Table 1 only)
+TABLE_ANAT_EXTRA = {
+    'Macaque': ['/scratch2/EDNiX/Macaque/BIDS_BenHamed_anesth',
+                '/scratch2/EDNiX/Macaque/BIDS_Macaque_FDG_Garin'],
+    'Dog': ['/scratch2/EDNiX/Dog/BIDS_Knee'],
+}
+# FDG-PET datasets of Figure 6 (same list as multimodal_figure.PET_DATASETS, read from there when importable)
+PET_DATASETS = [('Human_Merida', 'Human', '/scratch2/EDNiX/Human/BIDS_Merida'),
+                ('Human_Castrillon', 'Human', '/scratch2/EDNiX/Human/BIDS_Castrillon'),
+                ('Macaque_Tremblay', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Tremblay'),
+                ('Macaque_Garin', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Macaque_FDG_Garin')]
+SCANNER_MAX_LIST = 2
+_MANUFACTURER = (("bruker", "Bruker"), ("siemens", "Siemens"), ("ge ", "GE"), ("ge_", "GE"),
+                 ("general electric", "GE"), ("gems", "GE"), ("philips", "Philips"), ("agilent", "Agilent"),
+                 ("varian", "Varian"), ("mr solutions", "MR Solutions"), ("canon", "Canon"),
+                 ("toshiba", "Toshiba"), ("united imaging", "UIH"), ("cti", "CTI"))
 
 
 # ── arousal state and BOLD pattern of each fMRI dataset (run selection config) ─────────
@@ -146,10 +169,52 @@ def _images(bids_dir, kind, pattern):
     return sorted(p for p in set(out) if re.search(r"\.nii(\.gz)?$", p))
 
 
-def scan(func_datasets=None, anat_datasets=None):
-    """Per-image table (fMRI and anatomy)."""
+def _pet_datasets():
+    try:
+        from Paper.analysis.library.multimodal_figure import PET_DATASETS as P
+        return list(P)
+    except Exception:                                  # noqa: BLE001 (wb / PET deps missing)
+        return list(PET_DATASETS)
+
+
+def table_anat_datasets():
+    """Figure 2 anatomy + TABLE_ANAT_EXTRA, species order of ANAT_DATASETS."""
+    out = {sp: list(d) for sp, d in pdat.ANAT_DATASETS.items()}
+    for sp, dirs in TABLE_ANAT_EXTRA.items():
+        out.setdefault(sp, [])
+        out[sp] += [d for d in dirs if d not in out[sp]]
+    return out
+
+
+def expected_datasets():
+    """BIDS folder names the table must hold (used to invalidate a stale cache)."""
+    names = {pdat.bids_name(d) for dirs in pdat.FUNC_DATASETS.values() for d in dirs}
+    names |= {pdat.bids_name(d) for dirs in table_anat_datasets().values() for d in dirs}
+    names |= {pdat.bids_name(bd) for _, _, bd in _pet_datasets()}
+    return names
+
+
+def _pet_row(img, bids_dir, species):
+    info = _sidecar(img, bids_dir, "pet")
+    shape, vox, _ = _header(img)
+    act = info.get("InjectedRadioactivity")
+    unit = info.get("InjectedRadioactivityUnits", "")
+    return dict(species=species, dataset=pdat.bids_name(bids_dir), image=img, suffix="pet",
+                subject=_entity(img, "sub"), session=_entity(img, "ses") or "1", run=_entity(img, "run"),
+                task=_entity(img, "task"), field_T=None, manufacturer=info.get("Manufacturer"),
+                model=info.get("ManufacturersModelName"), tracer=info.get("TracerName"),
+                injected=f"{float(act):.3g} {unit}".strip() if isinstance(act, (int, float)) else None,
+                vox_x=vox[0] if vox else np.nan, vox_y=vox[1] if vox else np.nan,
+                vox_z=vox[2] if vox else np.nan,
+                matrix="x".join(str(s) for s in shape[:3]) if shape else None,
+                n_volumes=shape[3] if shape and len(shape) > 3 else 1)
+
+
+def scan(func_datasets=None, anat_datasets=None, pet_datasets=None):
+    """Per-image table (fMRI, anatomy, FDG-PET)."""
     func_datasets = pdat.FUNC_DATASETS if func_datasets is None else func_datasets
-    anat_datasets = pdat.ANAT_DATASETS if anat_datasets is None else anat_datasets
+    anat_datasets = table_anat_datasets() if anat_datasets is None else anat_datasets
+    pet_datasets = _pet_datasets() if pet_datasets is None else pet_datasets
     cfg = _func_config()
     rows = []
     for sp, dirs in func_datasets.items():
@@ -164,6 +229,10 @@ def scan(func_datasets=None, anat_datasets=None):
             for sfx in ANAT_SUFFIXES:
                 rows += [_image_row(p, bd, sp, sfx) for p in _images(bd, "anat", f"*_{sfx}.nii*")]
             print(f"  [acq] {sp:11s} {pdat.bids_name(bd):18s} {len(rows) - n0} T1w/T2w")
+    for _, sp, bd in pet_datasets:
+        imgs = [p for p in _images(bd, "pet", "*_pet.nii*")]
+        print(f"  [acq] {sp:11s} {pdat.bids_name(bd):18s} {len(imgs)} PET")
+        rows += [_pet_row(p, bd, sp) for p in imgs]
     return pd.DataFrame(rows)
 
 
@@ -173,9 +242,12 @@ def load(refresh=False):
     if not refresh and os.path.isfile(cache):
         print(f"  [cache] {cache}")
         text_cols = ("subject", "session", "run", "task", "matrix", "TR_check", "field_T",
-                     "manufacturer", "model", "multiband")
+                     "manufacturer", "model", "multiband", "tracer", "injected")
         df = pd.read_csv(cache, dtype={c: str for c in text_cols})
-        return df.fillna({"TR_check": ""}) if "TR_check" in df else df
+        missing = expected_datasets() - set(df["dataset"].astype(str))
+        if not missing:
+            return df.fillna({"TR_check": ""}) if "TR_check" in df else df
+        print(f"  [cache] stale: no row for {sorted(missing)} -> rescan")
     df = scan()
     os.makedirs(pdat.CACHE_DIR, exist_ok=True)
     df.to_csv(cache, index=False)
@@ -205,6 +277,43 @@ def _cat(v):
     return ", ".join(dict.fromkeys(v)) if v else "n.r."
 
 
+def _manufacturer(m):
+    m = str(m or "").strip()
+    low = m.lower() + " "
+    return next((short for key, short in _MANUFACTURER if low.startswith(key) or key in low), m.split(" ")[0])
+
+
+def _scanner_short(manufacturer, model):
+    """'Bruker BioSpin MRI GmbH' + 'Biospec 94/30 USR' -> 'Bruker Biospec 94/30';
+    'SIEMENS' + 'Prisma_fit' -> 'Siemens Prisma fit'."""
+    import re as _re
+    man = _manufacturer(manufacturer) if str(manufacturer or "").strip() else ""
+    mod = str(model or "").replace("_", " ").strip()
+    mod = _re.sub(r"\b(USR|AVANCE( III| NEO)?( HD)?|MRI|GmbH|Medical Systems|Healthcare)\b", "", mod,
+                  flags=_re.I)
+    if man and mod.lower().startswith(man.lower()):
+        mod = mod[len(man):]
+    return " ".join((man + " " + " ".join(mod.split())).split()) or np.nan
+
+
+def _scanners(g):
+    """Scanner cell of one dataset: the models when <= SCANNER_MAX_LIST, else per manufacturer
+    the number of models (multi-site datasets: Rat / Mouse Grandjean)."""
+    pairs = [(_manufacturer(a) if str(a or "").strip() else "", _scanner_short(a, b))
+             for a, b in zip(g["manufacturer"], g["model"])]
+    pairs = [(m, s_) for m, s_ in pairs if isinstance(s_, str) and s_]
+    models = list(dict.fromkeys(s_ for _, s_ in pairs))
+    if not models:
+        return "n.r."
+    if len(models) <= SCANNER_MAX_LIST:
+        return ", ".join(models)
+    by = {}
+    for m, s_ in dict.fromkeys(pairs):
+        by.setdefault(m or "n.r.", set()).add(s_)
+    return ", ".join(f"{m} ({len(v)} models)" if len(v) > 1 else next(iter(v))
+                     for m, v in sorted(by.items(), key=lambda kv: -len(kv[1])))
+
+
 def _voxel(g):
     """Most frequent voxel size; '*' when the dataset has several."""
     v = g[["vox_x", "vox_y", "vox_z"]].round(3).dropna()
@@ -221,17 +330,17 @@ def summary(df):
         return pd.DataFrame()
     cfg = _func_config()
     out = []
-    df = df.assign(modality=np.where(df["suffix"].eq("bold"), "fMRI", "anat"))
+    df = df.assign(modality=np.select([df["suffix"].eq("bold"), df["suffix"].eq("pet")], ["fMRI", "PET"],
+                                      default="anat"))
     for (bold, ds), g in df.groupby(["modality", "dataset"], sort=False):
         sp = g["species"].iloc[0]
         r = dict(modality=bold, species=sp, dataset=ds,
                  n_subjects=g["subject"].nunique(),
                  n_sessions=g[["subject", "session"]].drop_duplicates().shape[0],
                  n_images=len(g),
-                 contrast=_cat(g["suffix"]) if bold == "anat" else "BOLD",
+                 contrast=_cat(g["suffix"]) if bold == "anat" else ("BOLD" if bold == "fMRI" else "PET"),
                  field_T=_cat(g["field_T"]),
-                 scanner=_cat((g["manufacturer"].fillna("") + " " + g["model"].fillna("")).str.strip()
-                              .replace("", np.nan)),
+                 scanner=_scanners(g),
                  TE_ms=_num(g["TE_ms"], ".3g"), flip_deg=_num(g["flip_deg"], ".3g"),
                  voxel_mm=_voxel(g), matrix=_cat(g["matrix"].value_counts().index[:1]))
         if bold == "fMRI":
@@ -241,11 +350,15 @@ def summary(df):
                      duration_min=_num(g["duration_min"], ".3g"),
                      multiband=_cat(g["multiband"]),
                      TR_flagged=int((g["TR_check"].fillna("") != "").sum()))
+        if bold == "PET":
+            r.update(tracer=_cat(g["tracer"]) if "tracer" in g else "n.r.",
+                     n_frames=_num(g["n_volumes"], ".0f"),
+                     injected=_cat(g["injected"]) if "injected" in g else "n.r.")
         out.append(r)
     s = pd.DataFrame(out)
     order = ps.dataset_sort(list(s["dataset"].unique()), dict(zip(s["dataset"], s["species"])))
     s["_k"] = s["dataset"].map({d: i for i, d in enumerate(order)})
-    s["_m"] = s["modality"].map({"fMRI": 0, "anat": 1})
+    s["_m"] = s["modality"].map({"fMRI": 0, "anat": 1, "PET": 2})
     return s.sort_values(["_m", "_k"]).drop(columns=["_k", "_m"]).reset_index(drop=True)
 
 
@@ -261,6 +374,10 @@ def lines(s, df):
             if r.TR_flagged:
                 ex = df[(df["dataset"] == r.dataset) & (df["TR_check"].fillna("") != "")]["TR_check"].iloc[0]
                 txt += f"; TR flagged in {int(r.TR_flagged)} runs (e.g. {ex})"
+        if r.modality == "PET":
+            txt = (f"PET {r.species} {r.dataset}: {r.n_subjects} subjects, {r.n_sessions} sessions, "
+                   f"{r.n_images} images; tracer {r.tracer}; {r.scanner}; {r.n_frames} frames; "
+                   f"voxel {r.voxel_mm} mm; matrix {r.matrix}; injected {r.injected}")
         out.append(txt)
     return out
 
@@ -274,6 +391,9 @@ ANAT_COLS = [("species", "Species"), ("dataset", "Dataset"), ("contrast", "Contr
              ("n", "Subjects /\nsessions / images"), ("field_T", "B0 (T)"),
              ("scanner", "Scanner"), ("TE_ms", "TE (ms)"), ("flip_deg", "Flip (°)"),
              ("voxel_mm", "Voxel (mm)"), ("matrix", "Matrix")]
+PET_COLS = [("species", "Species"), ("dataset", "Dataset"), ("tracer", "Tracer"),
+            ("n", "Subjects /\nsessions / images"), ("scanner", "Scanner"), ("n_frames", "Frames"),
+            ("voxel_mm", "Voxel (mm)"), ("matrix", "Matrix"), ("injected", "Injected\nactivity")]
 FONT_PT, LINE_MM, GAP_MM = 5.0, 2.45, 2.2
 
 
@@ -371,9 +491,10 @@ def plot_table(s, out_base, width_mm=183):
     if s is None or s.empty:
         return None
     parts = [(s[s.modality == "fMRI"], FUNC_COLS,
-              "Resting-state fMRI (Figs 4-5, Supplementary Figs 4, 6, 8-10)"),
+              "Resting-state fMRI (Figs 4-5, Supplementary Figs 4, 6, 7, 11-16)"),
              (s[s.modality == "anat"], ANAT_COLS,
-              "Anatomical MRI (Figs 2-3, Supplementary Figs 5, 7)")]
+              "Anatomical MRI (Figs 2-3, Supplementary Figs 5, 8-10)"),
+             (s[s.modality == "PET"], PET_COLS, "FDG-PET (Fig. 6, Supplementary Fig. 17)")]
     parts = [p for p in parts if len(p[0])]
     note = ("Values read from the BIDS JSON sidecars and NIfTI headers: median [min-max] "
             "across images when they differ; n.r., not reported in the sidecars; *, several "
@@ -388,7 +509,7 @@ def plot_table(s, out_base, width_mm=183):
         H = sum(h for h, _ in dims) + 5.0 * (len(parts) - 1) + 12.0
         fig = plt.figure(figsize=(width_mm * MM, H * MM))
         y = 1.0
-        for (sub, cols, title), letter in zip(parts, "ab"):
+        for (sub, cols, title), letter in zip(parts, "abc"):
             y += _draw(fig, width_mm, H, x0, y, sub, cols, title, letter) + 5.0
         too_wide = [w for _, w in dims if w > width_mm - x0 - 1]
         if too_wide:

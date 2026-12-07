@@ -507,6 +507,49 @@ def fig5a_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep,
     return dict(ranges=ranges, per_map=per_map, written=done)
 
 
+def all_runs_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep, per_row=4):
+    """Supplementary figure (Clément 2026-12-07, next to the behaviour of the selection): the group seed map of ALL
+    runs of every dataset (mean Fisher z of the retrosplenial seed map), on its own inflated surface, before any
+    selection. Same renders as Figure 5 / S5a (one symmetric colour range per dataset, shared with its selected and
+    excluded maps), so the colours of a dataset read the same in both figures. A map without a common-scale render
+    falls back to its own render (named in the .txt)."""
+    if not maps:
+        print("  [all-runs maps] no group map -- skipped")
+        return None
+    pics = dict(pics or {})
+    per_map, used = [], []
+    for lab, gs in maps.items():
+        p = gs.get("all")
+        if p is None:
+            continue
+        if (lab, "all") in pics and not _valid_png(pics[(lab, "all")]):
+            pics.pop((lab, "all"))
+        if (lab, "all") not in pics:
+            fallback = _surface_png(p, keep)
+            if fallback and _valid_png(fallback):
+                pics[(lab, "all")] = fallback
+                per_map.append(lab)
+        if (lab, "all") in pics:
+            used.append(f"{lab}: {pics[(lab, 'all')]}")
+    ok = _surface_montage(out, labels, species_of_label, pics, ("all",), ("all runs",), per_row=per_row,
+                          mirror=False, name_color="black", zoom=cfg.get("SURFACE_ZOOM") or {})
+    if not ok:
+        print("  [all-runs maps] no surface png available -- skipped")
+        return None
+    pct = cfg.get("SURFACE_COMMON_PCT", 90.0)
+    legend = ("Retrosplenial seed maps of all runs. Group mean Fisher z of every run of each dataset, before the "
+              "run selection, on its inflated cortical surface (lateral, medial and dorsal views). One symmetric "
+              f"colour range per dataset (+/- the {pct:g}th percentile of |z|, shared with the maps of Fig. 5); "
+              "colours are not comparable across datasets.")
+    _legend_txt(out, "(illustration) What do the retrosplenial seed maps of all runs look like?",
+                "Group seed map of all runs of every dataset.", "None (illustration).",
+                "Ranges: " + ", ".join(f"{k} +/-{v:.3g}" for k, v in (ranges or {}).items())
+                + (f". PER-MAP SCALE for: {', '.join(per_map)}" if per_map else "")
+                + "\nImages used:\n" + "\n".join(used),
+                "Within a dataset the colours read as in Fig. 5; across datasets they do not.", legend=legend)
+    return out
+
+
 def _value_txt(value_col, norm):
     """Plain-language name of a profile column for the legends."""
     m = re.fullmatch(r"q(\d+)q(\d+)_r", str(value_col))
@@ -822,7 +865,7 @@ def fig6b_fingerprint_grid(out, fingerprints, sol, common, region_mask, divergen
 # ---- 6c arousal state -------------------------------------------------------
 
 def f8b_state_stats(dist_df_b, bids_configs, n_perm=10000):
-    """Statistics of F8b / 6c (Supplementary Figure 8b): arousal state of every run,
+    """Statistics of F8b / 6c (Supplementary Figure 15b): arousal state of every run,
     within-animal test per dataset holding both states, pooled test, result lines.
     Returns (d, tests, pooled, lines)."""
     d = ff.annotate_states(dist_df_b, bids_configs)

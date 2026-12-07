@@ -48,4 +48,4 @@ def test_draw_without_maps(tmp_path):
 def test_section_registered():
     # removed from the paper (2026-11-29), still runnable by name
     assert "state_maps" not in pst.SECTIONS and "state_maps" in pst.RETIRED
-    assert pst.FOLDER["supp16"] == "Supp_Fig_16"     # head-motion censoring since 2026-12-02
+    assert pst.FOLDER["supp7"] == "Supp_Fig_07"     # head-motion censoring since 2026-12-02
