@@ -34,9 +34,9 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
                                             shows association cortex)
   supp10    Fig. 3 region by region         annual change (log LMM) of every region, every
                                             composite and every leave-one-region-out composite
-  supp11    behaviour of the selection      convergence, consensus by dataset, invariance
-  supp12    seed maps of all runs           per dataset: n runs, colour range (renders of Figure 5)
+  supp11    seed maps of all runs           per dataset: n runs, colour range (renders of Figure 5)
             (Clément 2026-12-07)
+  supp12    behaviour of the selection      convergence, consensus by dataset, invariance
   supp13    selection vs variability levels animal / session gaps vs random subsets
   supp14    proximity of the datasets       sibling rank of every dataset, raw similarity
                                             (all-runs 3D maps); K with the datasets as tips in
@@ -86,7 +86,7 @@ FIG4_HELDOUT_DRAWS = 200
 FIG4_PROFILES = "all"
 
 # Order of the supplementary figures (Clément 2026-12-07): head-motion censoring right after the functional QC
-# (supp7, was supp16); FreeSurfer = Supp. 8 (standalone script); supp12 = NEW seed maps of all runs.
+# (supp7, was supp16); FreeSurfer = Supp. 8 (standalone script); supp11 = NEW seed maps of all runs.
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp7", "supp9", "supp10", "supp11", "supp12", "supp13",
             "supp14", "supp15", "supp16", "supp17", "stable1")
@@ -168,7 +168,7 @@ class Inputs:
 
     def fmri(self):
         """Saved selection + shared objects (fmri_fingerprints.context) + the group
-        fingerprints used by Figure 4 and Supp. 11 (fmri_group)."""
+        fingerprints used by Figure 4 and Supp. 12 (fmri_group)."""
         def load():
             from Paper.analysis.fmri_fingerprints import context
             c = context.prepare(context.load_state(self.fmri_root))
@@ -199,7 +199,7 @@ class Inputs:
 # Shared fMRI objects (same code as fingerprints.make_fingerprint_figures)
 # ═══════════════════════════════════════════════════════════════════════════
 def fmri_group(c):
-    """Group fingerprints of every dataset and what Figure 4 and Supp. 11 share:
+    """Group fingerprints of every dataset and what Figure 4 and Supp. 12 share:
       vecs_all   {label: scaled group profile} of the Figure 4 group maps
                  (context.prepare: round-final KEPT maps, PHYLOGENY_USE_FINAL_ROUND)
       dist_all   per dataset r / 1 - r with the LOSO consensus and with Human
@@ -493,7 +493,7 @@ def supp10(inp):
                 text=lr.stats_text(st), draw=dict(stats=st))
 
 
-def supp11(inp):
+def supp12(inp):
     """a  convergence of the iterative selection (F1e)
        b  regional profile of every dataset (all runs) and the consensus (F1c)
        c  invariance of every region; regions used by the score (F5)"""
@@ -524,7 +524,7 @@ def supp11(inp):
         names="region") if per else f1c, c_region_invariance=inv), lines=lines, draw={})
 
 
-def supp12(inp):
+def supp11(inp):
     """Group seed maps of all runs (no selection), one per dataset: n runs, map path, colour range (the renders of
     Figure 5, so the colours of a dataset read the same in both figures)."""
     r = figure5(inp)

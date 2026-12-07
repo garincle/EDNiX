@@ -48,8 +48,8 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Supp. 9 | Fig. 3 a-f with primary cortex, both species | `library/longitudinal.py` (`FIG3_SUPP_REGIONS`) |
 | Supp. 10 | Fig. 3 region by region: trajectory (linear when < 3 sessions per subject, else BIC linear / quadratic) and annual change (log LMM) of every association and primary region, every composite and every leave-one-region-out composite, both species | `library/longitudinal_regions.py` |
 | Fig. 3 g-i | human association vs primary cortex (BIDS_Park; former Supp. 11) | `library/human_assoc_primary.py` |
-| Supp. 11 | a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5) | `fmri_fingerprints/supp_panels.py` |
-| Supp. 12 | retrosplenial seed maps of all runs of every dataset (group mean Fisher z, Fig. 5 renders and colour ranges) | `fmri_fingerprints/paper_panels.py` (`all_runs_surfaces`) |
+| Supp. 11 | retrosplenial seed maps of all runs of every dataset (group mean Fisher z, Fig. 5 renders and colour ranges) | `fmri_fingerprints/paper_panels.py` (`all_runs_surfaces`) |
+| Supp. 12 | a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5) | `fmri_fingerprints/supp_panels.py` |
 | Supp. 13 | selection vs variability levels (F20): inter-run / inter-session / inter-animal r, selected vs random subsets | `fmri_fingerprints/` |
 | Supp. 14 | a proximity rows (F16b), b raw similarity matrix (same colour bar as Fig. 4c) | `fmri_fingerprints/supp_panels.py`, `fig4_maps/paper_panels.py` |
 | Supp. 15 | a selection scores (F3), b r with the criterion by arousal state (6c), c kept units per state | `fmri_fingerprints/` |
@@ -59,7 +59,7 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | (retired) | awake vs anaesthetised inside the datasets holding both states (former Supp. 16): section `state_maps`, runnable by name, maps from `Paper/run_selection/state_group_maps.py` | `fmri_fingerprints/state_maps_figure.py` |
 | Supp. Table 1 | acquisition parameters per dataset (BIDS sidecars + NIfTI headers; a fMRI, b anatomy of every paper dataset, c FDG-PET; scanner names shortened, multi-site datasets summarised per manufacturer) | `library/acquisition_table.py` |
 
-Numbering of 2026-12-07 (Clément): head-motion censoring moved right after the functional QC (old Supp. 16 -> 7), FreeSurfer 7 -> 8, old 8-10 -> 9-11, NEW Supp. 12 = seed maps of all runs, old 11-15 -> 13-17. Before: V5 manuscript order (2026-12-02: Supp. 15 = FDG pair differences, Supp. 16 = head-motion censoring).
+Numbering of 2026-12-07 (Clément): head-motion censoring moved right after the functional QC (old Supp. 16 -> 7), FreeSurfer 7 -> 8, old 8-9 -> 9-10, NEW Supp. 11 = seed maps of all runs, old 10 -> 12, old 11-15 -> 13-17. Before: V5 manuscript order (2026-12-02: Supp. 15 = FDG pair differences, Supp. 16 = head-motion censoring).
 The section names of `run_paper.py` are the figure numbers (`supp9` -> `Supp_Fig_09/`); the
 authoritative list is `paper_stats.SECTIONS` / `FOLDER` and the docstring of `paper_figures.py`.
 
@@ -104,4 +104,4 @@ older than the code, and lists every number of the Results and legends that no e
 covers. Report: `<PAPER_DIR>/Traceability/paper_claims_report.xlsx|md`.
 Status: OK, MISMATCH, PENDING ([XX] in the text: the computed value is given), NOT_IN_TEXT
 (sentence rewritten: update the prefix), NO_SOURCE (stats not computed yet).
-Covered now: Fig. 2 validation, Fig. 3, Fig. 4 b-e, Fig. 6, Supp. 8, 8, 11, 11b, 15c. To add: Fig. 4a, 5, Supp. 11, 12, 14, 15.
+Covered now: Fig. 2 validation, Fig. 3, Fig. 4 b-e, Fig. 6, Supp. 8, 9, 13, 13b, 17c. To add: Fig. 4a, 5, Supp. 12, 14, 16, 17 (2026-12-07 numbering).

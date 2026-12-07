@@ -225,7 +225,7 @@ def compare(old_root, new_paper):
           opj(fig, "Fig5", "5a_surface_maps_selected_vs_excluded.png"))
     # Supp 9
     for n in ("F1e_convergence", "F1c_consensus_by_dataset", "F5_region_invariance"):
-        panel(f"Supp 11 {n}", N("Supp_Fig_11", {"F1e_convergence": "a_", "F5_region_invariance":
+        panel(f"Supp 12 {n}", N("Supp_Fig_12", {"F1e_convergence": "a_", "F5_region_invariance":
                                                "c_"}.get(n, "b_") + n),
               opj(fig, "Paper", n + ".png"))
     # Supp 13
@@ -238,7 +238,7 @@ def compare(old_root, new_paper):
           opj(fig, "Paper", "F3_score_distributions.png"))
     panel("Supp 15b panel", N("Supp_Fig_15", "b_6c_arousal_state_F8b"),
           opj(fig, "Fig6", "6c_arousal_state_F8b.png"))
-    # Supp 11
+    # Supp 12
     table("Supp 14 sibling ranks", P("Supp_Fig_14"), "sibling_ranks", fp, "sibling_ranks")
     panel("Supp 14 panel", N("Supp_Fig_14", "F16b_proximity_rows"),
           opj(fig, "Paper", "F16b_proximity_rows.png"))
@@ -293,7 +293,7 @@ def main(old_repo, synthetic_root, work):
     c = context.prepare(context.load_state(root_new, settings=settings))
     c.update(pst.fmri_group(c))
     inp._cache["fmri"] = c
-    sections = ("figure4", "figure5", "supp11", "supp15", "supp14", "supp13", "supp16")
+    sections = ("figure4", "figure5", "supp12", "supp15", "supp14", "supp13", "supp16")
     res = pst.run(sections, inp, paper_dir=paper)
     pfg.run(res, inp, paper_dir=paper)
     checks = compare(root_old, paper)

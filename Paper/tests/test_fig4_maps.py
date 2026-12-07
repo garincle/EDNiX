@@ -257,7 +257,7 @@ def test_surface_maps_resolve_to_their_own_file(tmp_path, monkeypatch):
 
 
 def test_all_runs_surfaces_montage(tmp_path):
-    """Supp. Fig. 12 (2026-12-07): one image per dataset, the 'all' render of Figure 5."""
+    """Supp. Fig. 11 (2026-12-07): one image per dataset, the 'all' render of Figure 5."""
     import matplotlib.pyplot as plt
     from Paper.analysis.fmri_fingerprints import paper_panels as fpp
     sol = {"Mouse": "Mouse", "Rat": "Rat", "Human_Babayan": "Human"}
@@ -269,6 +269,6 @@ def test_all_runs_surfaces_montage(tmp_path):
         plt.imsave(p, im)
         pics[(lab, "all")] = p
         maps[lab] = {"all": str(tmp_path / f"{lab}_all.nii.gz")}
-    out = str(tmp_path / "supp12")
+    out = str(tmp_path / "supp11")
     assert fpp.all_runs_surfaces(out, {}, maps, pics, {l: 0.5 for l in sol}, list(sol), sol, ("",)) == out
     assert os.path.isfile(out + ".png") and "all runs" in open(out + ".txt").read()

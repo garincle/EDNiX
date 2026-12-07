@@ -19,14 +19,15 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
   supp1-3  pipeline schematics (anat, fMRI, FDG-PET + CT)  library/schematic_*.py
   supp4    acquisition parameters (<= 4, all datasets)    library/acquisition_table.py
   supp5/6  anatomical / functional QC                     library/qc_figures.py
+  supp7   head-motion censoring scaled to brain size         library/fd_censoring_figure.py
   supp9    Fig. 3 with primary cortex (both species)  library/longitudinal.py
   supp10   Fig. 3 region by region (trajectories, annual change, leave-one-region-out)  library/longitudinal_regions.py
-  supp11    a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5)
-  supp15    a selection scores (F3), b r with the criterion by arousal state (6c)
-  supp14   a proximity rows (F16b), b raw similarity
+  supp11   seed maps of all runs (Fig. 5 renders, colour range per dataset)
+  supp12    a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5)
   supp13    selection vs variability levels (F20)
+  supp14   a proximity rows (F16b), b raw similarity
+  supp15    a selection scores (F3), b r with the criterion by arousal state (6c)
   supp16   a SD of run r with the kept map (F9), b QC vs that r (F10)
-  supp7   head-motion censoring scaled to brain size         library/fd_censoring_figure.py
   state_maps (retired) awake vs anaesthetised: state maps, fingerprints, profile similarity
            (fmri_fingerprints/state_maps_figure.py; maps: Paper/run_selection/state_group_maps.py)
   stable1  Supplementary Table 1, acquisition parameters (library/acquisition_table.py)
@@ -186,33 +187,33 @@ def supp10(res, inp, paper_dir=None):
     return lr.draw_regions(res["draw"]["stats"], pst.out_base("supp10", paper_dir))
 
 
-def supp11(res, inp, paper_dir=None):
+def supp12(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
     c = inp.fmri()
     cfg, ss = c["cfg"], c["ss"]
-    pa, pb, pc = (_panel("supp11", n, paper_dir) for n in
+    pa, pb, pc = (_panel("supp12", n, paper_dir) for n in
                   ("a_F1e_convergence", "b_F1c_consensus_by_dataset", "c_F5_region_invariance"))
     if c.get("conv_df") is not None and not c["conv_df"].empty:
         _try("S7a", fsp.f1e_convergence, c["conv_df"], pa)
     _try("S7b", fsp.f1c_consensus_by_dataset, c["ana_species_profiles"], c["common"],
          c["species_of_label"], cfg["VALUE_COL"], cfg["ZSCORE"], pb)
     _try("S7c", fsp.f5_region_invariance, ss["invariance"], ss["common"], ss["region_mask"], pc)
-    base = pst.out_base("supp11", paper_dir)
+    base = pst.out_base("supp12", paper_dir)
     ps.compose_images([_png(pa), _png(pb), _png(pc)], base, layout=[[0, 1], [2]])
     return base
 
 
-def supp12(res, inp, paper_dir=None):
+def supp11(res, inp, paper_dir=None):
     """Group seed maps of all runs of every dataset (Clément 2026-12-07)."""
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     from Paper.analysis.fmri_fingerprints import paper_panels as fpp
     c, d = inp.fmri(), res["draw"]
     cfg, sol = c["cfg"], c["species_of_label"]
     labels = ff.order_labels([b["label"] for b in c["bids_configs"] if b["label"] in sol], sol, c["divergence"])
-    p = _panel("supp12", "all_runs_seed_maps", paper_dir)
+    p = _panel("supp11", "all_runs_seed_maps", paper_dir)
     _try("all-runs maps", fpp.all_runs_surfaces, p, cfg, d["maps"], d["pics"], d["ranges"], labels, sol,
          tuple(cfg.get("SURFACE_PNG_KEEP") or ("",)))
-    base = pst.out_base("supp12", paper_dir)
+    base = pst.out_base("supp11", paper_dir)
     ps.compose_images([_png(p)], base, letters=" ")
     return base
 

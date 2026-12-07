@@ -116,7 +116,7 @@ def f1e_convergence(overlap_df, out, width_mm=60, height_mm=48):
 
 # ── F1c: consensus by dataset ────────────────────────────────────────────────
 def f1c_values(species_profiles, common, species_of_label, value_col, zscore):
-    """Values drawn on F1c (Supplementary Figure 11b): {dataset: scaled profile over
+    """Values drawn on F1c (Supplementary Figure 12b): {dataset: scaled profile over
     `common`} and the consensus (median across species of the per-species median).
     (None, None) when no dataset has a value."""
     per, by_sp = {}, {}
