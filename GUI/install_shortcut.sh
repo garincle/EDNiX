@@ -14,7 +14,7 @@ Type=Application
 Name=EDNiX
 Comment=3D atlases and EDNiX pipeline launcher
 Exec=\"$DIR/launch_EDNiX_GUI.sh\"
-Icon=$DIR/web/icon.svg
+Icon=$DIR/web/icon_256.png
 Terminal=false
 Categories=Science;Education;"
 mkdir -p "$HOME/.local/share/applications"
