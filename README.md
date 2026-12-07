@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Illustration/logo/ednix_logo_dark.png">
+    <img src="Illustration/logo/ednix_logo.png" alt="EDNiX" width="480">
+  </picture>
+</p>
+
 # EDNiX
 
 [![tests](https://github.com/garincle/EDNiX/actions/workflows/tests.yml/badge.svg)](https://github.com/garincle/EDNiX/actions/workflows/tests.yml)
