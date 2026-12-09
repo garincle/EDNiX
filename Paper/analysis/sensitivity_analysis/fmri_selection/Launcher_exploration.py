@@ -102,7 +102,7 @@ df_qc_by_label = {}
 if RUN_PART != "figures":           # la partie 2 seule relit la table QC de 07_state
     df_qc_all = pd.read_excel(QC_EXCEL_PATH, dtype={"subject": str, "session": str, "run": str})
     # Correspondance EXACTE sur le dernier élément du chemin : str.contains faisait
-    # matcher "BIDS_Grandjean" (Rat) dans "BIDS_Grandjean2" (Mouse).
+    # matcher "BIDS_Grandjean" (Rat) dans "BIDS_Grandjean_Mouse" (Mouse).
     qc_bids_name = (df_qc_all["bids_dir"].astype(str).str.strip().str.rstrip("/")
                     .str.split("/").str[-1])
     for cb in BIDS_CONFIGS:

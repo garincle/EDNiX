@@ -50,14 +50,14 @@ ANAT_SUFFIXES = ("T1w", "T2w")
 # anatomy of the paper datasets that are not in Figure 2 (Supp. Table 1 only)
 TABLE_ANAT_EXTRA = {
     'Macaque': ['/scratch2/EDNiX/Macaque/BIDS_BenHamed_anesth',
-                '/scratch2/EDNiX/Macaque/BIDS_Macaque_FDG_Garin'],
-    'Dog': ['/scratch2/EDNiX/Dog/BIDS_Knee'],
+                '/scratch2/EDNiX/Macaque/BIDS_Constantinidis'],
+    'Dog': ['/scratch2/EDNiX/Dog/BIDS_Boch_Knee'],
 }
 # FDG-PET datasets of Figure 6 (same list as multimodal_figure.PET_DATASETS, read from there when importable)
 PET_DATASETS = [('Human_Merida', 'Human', '/scratch2/EDNiX/Human/BIDS_Merida'),
                 ('Human_Castrillon', 'Human', '/scratch2/EDNiX/Human/BIDS_Castrillon'),
                 ('Macaque_Tremblay', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Tremblay'),
-                ('Macaque_Garin', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Macaque_FDG_Garin')]
+                ('Macaque_Garin', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Constantinidis')]
 SCANNER_MAX_LIST = 2
 _MANUFACTURER = (("bruker", "Bruker"), ("siemens", "Siemens"), ("ge ", "GE"), ("ge_", "GE"),
                  ("general electric", "GE"), ("gems", "GE"), ("philips", "Philips"), ("agilent", "Agilent"),

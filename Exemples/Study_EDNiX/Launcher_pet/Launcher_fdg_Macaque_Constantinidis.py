@@ -26,7 +26,7 @@ from modalities.pet import _0_Pipeline_launcher
 # Manual brain masks (native PET space, one per session): pet/raw/masks/ (read by EDNiX since PR #87: brain mask of bratio).
 ######################################################################################################################
 species = 'Macaque'
-bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Macaque/BIDS_Macaque_FDG_Garin/'))
+bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Macaque/BIDS_Constantinidis/'))
 allinfo_study_c = load_bids.Load_BIDS_to_pandas(bids_dir, modalities=['pet'], suffixes=['pet'], extensions=['.nii.gz'])
 
 ### select the subject, session to process

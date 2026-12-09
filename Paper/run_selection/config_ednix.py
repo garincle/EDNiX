@@ -44,7 +44,7 @@ BIDS_CONFIGS = [
          state="awake", endfmri="*_task-rest_*.nii.gz"),
     # second dog dataset (Boch & Lamm, Skyra knee coil, 13 runs): same lab as BIDS_Boch_K9, part of the dogs
     # may be the same animals -> within-species reproducibility, not an independent sample
-    dict(label="Dog_Knee", species="Dog", bids_dir="/scratch2/EDNiX/Dog/BIDS_Knee",
+    dict(label="Dog_Knee", species="Dog", bids_dir="/scratch2/EDNiX/Dog/BIDS_Boch_Knee",
          label_path=f"{LIB}/carnivorans/Dog/label_code/EDNIxCSCLR_ITK.txt", seeds=SEED,
          state="awake", endfmri="*_task-rest_*.nii.gz"),
     dict(label="Macaque_BenHamed", species="Macaque", bids_dir="/scratch2/EDNiX/Macaque/BIDS_BenHamed",
@@ -61,7 +61,7 @@ BIDS_CONFIGS = [
     dict(label="Rat", species="Rat", bids_dir="/scratch2/EDNiX/Rat/BIDS_Grandjean",
          label_path=f"{LIB}/rodents/Rat/label_code/EDNIxCSCLR_ITK.txt", seeds=SEED,
          state="anesthetized", endfmri="*_task-rest_bold.nii.gz"),
-    dict(label="Mouse", species="Mouse", bids_dir="/scratch2/EDNiX/Mouse/BIDS_Grandjean2",
+    dict(label="Mouse", species="Mouse", bids_dir="/scratch2/EDNiX/Mouse/BIDS_Grandjean_Mouse",
          label_path=f"{LIB}/rodents/Mouse/label_code/EDNIxCSCLR_ITK.txt", seeds=SEED,
          state=STATE_MOUSE, endfmri="*_task-rest_*.nii.gz"),
     dict(label="Marmoset_Tian", species="Marmoset", bids_dir="/scratch2/EDNiX/Marmoset/BIDS_Tian",
@@ -142,7 +142,7 @@ QC_EXCEL_PATH = "/scratch2/EDNiX/results/EDNiX_Figures/sensitivity_analysis/fmri
 
 def load_qc_by_label(bids_configs=BIDS_CONFIGS, path=QC_EXCEL_PATH):
     """{label: QC rows of that dataset}. EXACT match on the last element of bids_dir
-    (str.contains matched "BIDS_Grandjean" (Rat) inside "BIDS_Grandjean2" (Mouse))."""
+    (str.contains matched "BIDS_Grandjean" (Rat) inside "BIDS_Grandjean_Mouse" (Mouse))."""
     df_qc_all = pd.read_excel(path, dtype={"subject": str, "session": str, "run": str})
     qc_bids_name = (df_qc_all["bids_dir"].astype(str).str.strip().str.rstrip("/")
                     .str.split("/").str[-1])
@@ -174,7 +174,7 @@ from Statistics.Group_fMRI.run_selection import group_maps as _group_maps  # noq
 _group_maps.configure(
     species_bids={
         'Rat':        '/scratch2/EDNiX/Rat/BIDS_Grandjean',
-        'Mouse':      '/scratch2/EDNiX/Mouse/BIDS_Grandjean2',
+        'Mouse':      '/scratch2/EDNiX/Mouse/BIDS_Grandjean_Mouse',
         'Marmoset':   '/scratch2/EDNiX/Marmoset/BIDS_Tian',
         'Mouselemur': '/scratch2/EDNiX/Mouselemur/BIDS_Garin',
     },
@@ -184,7 +184,7 @@ _group_maps.configure(
                     '/scratch2/EDNiX/Macaque/BIDS_Zhu_Garin',
                     '/scratch2/EDNiX/Macaque/BIDS_BenHamed_anesth'],
         'Dog': ['/scratch2/EDNiX/Dog/BIDS_Boch_K9',
-                '/scratch2/EDNiX/Dog/BIDS_Knee'],
+                '/scratch2/EDNiX/Dog/BIDS_Boch_Knee'],
         'Human': ['/scratch2/EDNiX/Human/BIDS_Merida',
                   '/scratch2/EDNiX/Human/BIDS_Park',
                   '/scratch2/EDNiX/Human/BIDS_Castrillon'],

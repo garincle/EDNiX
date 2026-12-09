@@ -1,5 +1,10 @@
 # Changelog
 
+## Data: datasets named after their authors, December 2026
+
+- Three datasets used by the launchers and `Paper/` are renamed to the `BIDS_<Author>` convention of the CASCAD reference (`/srv/benhalab2/CASCAD/10_bids`): `Mouse/BIDS_Grandjean2` -> `Mouse/BIDS_Grandjean_Mouse` (the name stays unique across species: Paper code identifies a dataset by the last element of its path), `Dog/BIDS_Knee` -> `Dog/BIDS_Boch_Knee`, `Macaque/BIDS_Macaque_FDG_Garin` -> `Macaque/BIDS_Constantinidis` (launcher `Launcher_fdg_Macaque_Constantinidis.py`). Figure labels (`Mouse`, `Dog_Knee`, `Macaque_Garin`) are unchanged.
+- The data folders under `$EDNIX_DATA` / `/scratch2/EDNiX` must be renamed in the same way, and the QC table `qc_raw_per_individual.xlsx` written again (`qc_all_metrics.py`), since it stores the old paths.
+
 ## fMRI: head-motion censoring at the scale of each species, December 2026 (PR #124)
 
 - Framewise displacement is the FD of Power et al. (2012) (L1 norm of the 6 changes, rotations as arcs on a sphere of radius r), with r = 50 mm for a human (fMRIPrep) scaled by the linear size of the brain, r = 50 mm × (M / M_human)^(1/3), M from a table of adult brain masses (`modalities/fMRI/fd_censor.py`, `SPECIES_BRAIN_MASS`). The threshold scales with r: `fd_level` `'strict'` / `'medium'` / `'loose'` (default) = 0.2 / 0.3 / 0.5 mm in a human (macaque 0.077 / 0.116 / 0.193 mm). `fd_threshold` (mm) and `fd_brain_volume_cm3` override the rule. Floor: 0.1 voxel.

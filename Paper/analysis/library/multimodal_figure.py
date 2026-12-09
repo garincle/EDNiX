@@ -76,9 +76,9 @@ PET_DATASETS = [
     ('Human_Merida', 'Human', '/scratch2/EDNiX/Human/BIDS_Merida'),
     ('Human_Castrillon', 'Human', '/scratch2/EDNiX/Human/BIDS_Castrillon'),
     ('Macaque_Tremblay', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Tremblay'),
-    ('Macaque_Garin', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Macaque_FDG_Garin'),
+    ('Macaque_Garin', 'Macaque', '/scratch2/EDNiX/Macaque/BIDS_Constantinidis'),
 ]
-SESSION_RULE = {'Macaque_Garin': 'first'}   # sessions kept before averaging: BIDS_Macaque_FDG_Garin = basal-forebrain
+SESSION_RULE = {'Macaque_Garin': 'first'}   # sessions kept before averaging: BIDS_Constantinidis = basal-forebrain
                                             # stimulation study (Pennington et al.), the later sessions follow electrode
                                             # implantation / stimulation -> baseline (earliest ses-YYYYMMDD) only
 REFERENCE_SPECIES = 'Macaque'               # stars of e: each human dataset vs the datasets of this species pooled;
@@ -102,7 +102,7 @@ SOURCES = {
     },
     'metabolism': {                         # d: the two human FDG datasets pooled (first = map of fig6_energetic_cost)
         'Human': ['/scratch2/EDNiX/Human/BIDS_Merida', '/scratch2/EDNiX/Human/BIDS_Castrillon'],
-        'Macaque': ['/scratch2/EDNiX/Macaque/BIDS_Tremblay', '/scratch2/EDNiX/Macaque/BIDS_Macaque_FDG_Garin'],
+        'Macaque': ['/scratch2/EDNiX/Macaque/BIDS_Tremblay', '/scratch2/EDNiX/Macaque/BIDS_Constantinidis'],
     },
 }
 FIT_KIND = 'correlation'
@@ -150,7 +150,7 @@ FIG_W = 183 * MM                            # Nature double column
 
 
 def ds_name(label):
-    """'Human_Castrillon' -> 'Human, Castrillon', 'Macaque_Garin' (BIDS_Macaque_FDG_Garin) -> 'Macaque, Garin' (figure
+    """'Human_Castrillon' -> 'Human, Castrillon', 'Macaque_Garin' (BIDS_Constantinidis) -> 'Macaque, Garin' (figure
     text: the species and the modality are not repeated in the dataset name)."""
     sp = next((s for l_, s, _ in PET_DATASETS if l_ == label), None)
     if not sp:

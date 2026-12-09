@@ -54,7 +54,7 @@ SPECIES_COLORS = {
 # ── datasets: (species, BIDS folder, label used by the Fig 5 pipeline) ───────
 # Order inside a species fixes its marker in every figure.
 DATASETS = [
-    ("Mouse", "BIDS_Grandjean2", "Mouse"),
+    ("Mouse", "BIDS_Grandjean_Mouse", "Mouse"),
     ("Rat", "BIDS_Grandjean", "Rat"),
     ("Mouselemur", "BIDS_Garin", "Mouselemur"),
     ("Marmoset", "BIDS_Tian", "Marmoset_Tian"),
@@ -62,14 +62,14 @@ DATASETS = [
     ("Macaque", "BIDS_BenHamed", "Macaque_BenHamed"),
     ("Macaque", "BIDS_Zhu_Garin", "Macaque_ZhuGarin"),
     ("Macaque", "BIDS_Tremblay", "Macaque_Tremblay"),
-    ("Macaque", "BIDS_Macaque_FDG_Garin", "Macaque_Garin"),
+    ("Macaque", "BIDS_Constantinidis", "Macaque_Garin"),
     ("Macaque", "BIDS_BenHamed_anesth", "Macaque_BenHamedAnesth"),
     ("Human", "BIDS_Castrillon", "Human_Castrillon"),
     ("Human", "BIDS_Babayan", "Human_Babayan"),
     ("Human", "BIDS_Park", "Human_Park"),
     ("Human", "BIDS_Merida", "Human_Merida"),
     ("Dog", "BIDS_Boch_K9", "Dog"),
-    ("Dog", "BIDS_Knee", "Dog_Knee"),
+    ("Dog", "BIDS_Boch_Knee", "Dog_Knee"),
 ]
 # Marker of a dataset = its rank inside its species in DATASETS (colour = species colour).
 DATASET_MARKERS = ["o", "s", "^", "D", "v"]

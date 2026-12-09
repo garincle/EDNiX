@@ -11,7 +11,7 @@ from Tools.ednix_checkpoint import fmri_resume_groups
 species = 'Mouse'
 ## linux ##FS_dir
 # Override os.path.join to always return Linux-style paths
-bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Mouse/BIDS_Grandjean2/'))
+bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Mouse/BIDS_Grandjean_Mouse/'))
 
 #### Create a pandas sheet for the dataset (I like it, it helps to know what you are about to process)
 allinfo_study_c = load_bids.Load_BIDS_to_pandas(bids_dir, modalities=['anat'], suffixes= ['T2w'], extensions=['.nii.gz'])

@@ -13,8 +13,8 @@ from Tools.ednix_paths import MAIN_PATH, DATA_ROOT
 sys.path.insert(1, opj(MAIN_PATH))
 
 species    = 'Dog'
-# Second dog dataset (Boch & Lamm, Skyra knee coil). $EDNIX_DATA/Dog/BIDS_Knee = link to /scratch2/Dog/BIDS_knee on gpu-07-01
-bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Dog/BIDS_Knee/'))
+# Second dog dataset (Boch & Lamm, Skyra knee coil). $EDNIX_DATA/Dog/BIDS_Boch_Knee (named BIDS_Knee before 2026-12-09)
+bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Dog/BIDS_Boch_Knee/'))
 # sessions taken from the BOLD runs: a func session without anat uses the anat of another session of the dog
 allinfo_study_c = load_bids.Load_BIDS_to_pandas(bids_dir, modalities=['func'], suffixes= ['bold'], extensions=['.nii.gz'])
 
@@ -44,7 +44,7 @@ TfMRI = 'T1w' # string
 Method_mask_func = '3dSkullStrip_dog' # string 3dAllineate or nilearn or creat a manual mask in the funcsapce folder name "manual_mask.nii.gz"
 extra_erode = 2
 #### ANTs function of the co-registration HammingWindowedSinc is advised
-IhaveanANAT = True # True or False (BIDS_Knee has a T1w per dog: Launcher_anat_Dog_Knee.py must have run first)
+IhaveanANAT = True # True or False (BIDS_Boch_Knee has a T1w per dog: Launcher_anat_Dog_Knee.py must have run first)
 anat_func_same_space = False # True or False
 type_of_transform = 'BOLDRigid'
 aff_metric_ants_Transl = 'MI' # string
