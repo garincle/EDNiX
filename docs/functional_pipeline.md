@@ -100,6 +100,8 @@ Tissue masks for the regressors are eroded by default (`use_erode_WM_func_masks`
 
 The atlas tab of the interface picks seeds by clicking regions in 3D and writes them into the launcher.
 
+**Spatial smoothing (`blur`, `smoothSBA`).** `blur` smooths in step 7 (3dTproject, native functional space), so it also smooths the regional time series of the matrices; `smoothSBA` smooths only the time series of the seed maps (step 11, nilearn `smoothing_fwhm`). Use one stage: `blur=0` and `smoothSBA` for the maps (example launchers). Both accept a FWHM in mm or `'auto'`: FWHM = max(1.5 × v, 0.08 × r), rounded to 0.05 mm, where v is the in-plane voxel size (geometric mean of the two smallest dimensions of `BASE_SS_fMRI.nii.gz`, the grid of the template-space residual, which keeps the functional voxel size) and r the radius of the sphere of the brain volume of the species (as for the FD censoring: 50 mm in a human; `fd_brain_volume_cm3` or the species table). The first term keeps the kernel above the sampling; the second gives every species at least the anatomical fraction of a 4 mm kernel in a human. With thick slices, the through-plane resolution cannot be recovered by smoothing, hence the in-plane voxel. Examples: human 2.3 mm voxels 4 mm, 3 mm voxels 4.5 mm; macaque 1.25 mm 1.9 mm; dog 1.5 × 1.5 × 2.4 mm 2.25 mm; marmoset 0.5 mm 0.75 mm; rat 0.4 × 0.4 × 1.1 mm 0.6 mm; mouse 0.19 × 0.15 × 0.4 mm 0.25 mm. The diary gives v, r, both terms and the FWHM of each session. Set `fd_brain_volume_cm3` (or a number) for a species missing from the table and for a header with a wrong voxel size (×10 in small animals).
+
 ## Main outputs
 
 - `func/acpc-func/postprocessed_rs/`: denoised time series in AC-PC space at functional resolution.

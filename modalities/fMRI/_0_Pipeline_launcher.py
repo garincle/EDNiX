@@ -28,7 +28,7 @@ from modalities.fMRI import _7_post_TTT, _11_Seed_base_many_regionsatlas, _5_ana
 from modalities.fMRI import _9_coregistration_to_template_space, _10_Correl_matrix, _12_fMRI_QC, _14_fMRI_QC_matrix, _100_Data_Clean, \
     itk_2
 from modalities.fMRI.extract_filename import extract_filename
-from modalities.fMRI import fd_censor
+from modalities.fMRI import fd_censor, smoothing
 
 EES_MIN, EES_MAX = 5e-5, 5e-3     # s: effective echo spacing of an EPI (50 us - 5 ms)
 TRT_MIN, TRT_MAX = 2e-3, 0.3       # s: total readout time of an EPI (2 - 300 ms)
@@ -427,8 +427,11 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
         unsuffixed one (postprocessed_rs) and fMRIPrep_style the suffixed one.
     band : str, optional
         Temporal filter band (default: '0.01 0.1').
-    blur : float, optional
-        Gaussian smoothing kernel in mm.
+    blur : float or 'auto', optional
+        Gaussian smoothing (FWHM, mm) applied by 3dTproject during the denoising of step 7, in the native
+        functional space; it also smooths the time series of the matrices of step 10. 0 (default): none.
+        'auto': same rule as smoothSBA. Prefer 0 here and smoothSBA for the seed maps (one smoothing stage,
+        matrices not smoothed).
     do_not_correct_signal : bool, optional
         Deprecated: use post_treatment_method='None'. True still skips the denoising (whatever
         post_treatment_method says, with a warning); default False.
@@ -497,8 +500,15 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
         Space(s) for SBA outputs ('func', 'anat', 'atlas').
     erod_seed : bool, optional
         Erode seed masks for SBA.
-    smoothSBA : bool, optional
-        Smooth SBA results.
+    smoothSBA : float or 'auto', optional
+        Gaussian smoothing (FWHM, mm) of the time series before the seed-based correlation of step 11
+        (nilearn smoothing_fwhm, on the residual of each space: in template space its grid is the
+        functional voxel). False / 0 (default): none. 'auto': FWHM = max(1.5 x v, 0.08 x r) rounded to
+        0.05 mm, v = in-plane voxel (geometric mean of the two smallest voxel dimensions of
+        BASE_SS_fMRI.nii.gz), r = radius of the sphere of the brain volume of the species (as for the
+        FD censoring: 50 mm in a human, fd_brain_volume_cm3 or the species table), i.e. 4 mm in a human
+        at 2.3 mm voxels, 1.9 mm in a macaque at 1.25 mm, 0.75 mm in a marmoset at 0.5 mm, 0.6 mm in a rat
+        at 0.4 x 0.4 x 1.1 mm; written in the diary (modalities/fMRI/smoothing.py). A number: this FWHM.
     intra_thresh, delta_thresh : float, optional
         Connectivity-specificity thresholds of step 13 (Grandjean et al. 2020): a run is 'Specific'
         when homotopic connectivity exceeds intra_thresh and exceeds the cross-network connectivity
@@ -1136,6 +1146,29 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                         run_cmd.msg(nl, diary_file, 'WARNING')
                         diaryfile.create(diary_WARNING, nl)
 
+                    # Smoothing kernels (mm) of step 7 (blur) and step 11 (smoothSBA): a number is used as it is,
+                    # 'auto' = max(1.5 x in-plane voxel, 0.08 x brain radius) on the functional grid (smoothing.py).
+                    blur_mm, smoothSBA_mm = 0.0, 0.0
+                    if smoothing.is_auto(blur) or smoothing.is_auto(smoothSBA):
+                        grid_img = next((f for f in (opj(dir_prepro_template_process, 'BASE_SS_fMRI.nii.gz'),
+                                                     opj(dir_prepro_raw_process,
+                                                         'all_runs_space-func_desc-fMRI_Mean_Image.nii.gz'))
+                                         if ope(f)), None)
+                    else:
+                        grid_img = None
+                    for name, value, step in (('blur', blur, 7), ('smoothSBA', smoothSBA, 11)):
+                        if step in skip_here:
+                            continue
+                        if smoothing.is_auto(value) and grid_img is None:
+                            raise RuntimeError(f'{name}="auto" needs the functional grid (step 3 output '
+                                               f'BASE_SS_fMRI.nii.gz or the mean image of step 1): run steps 1-3 first')
+                        fwhm = smoothing.resolve_fwhm(value, name, grid_img, species,
+                                                      fd_brain_volume_cm3=fd_brain_volume_cm3, diary_file=diary_file)
+                        if name == 'blur':
+                            blur_mm = fwhm
+                        else:
+                            smoothSBA_mm = fwhm
+
                     # Steps 7-11 once per denoising method; the first method writes the usual folders,
                     # the others the same folders suffixed with their name (post_treatment_dirs).
                     method_dirs = [(method,) + post_treatment_dirs(rank, method, dir_prepro_orig_postprocessed,
@@ -1155,7 +1188,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
 
                         else:
                             _7_post_TTT.signal_regression(dir_prepro_orig_process, dir_RS_ICA_native, dir_prepro_orig_masks, dir_prepro_raw_process,
-                                                          nb_run, RS, blur, TR_val, ICA_cleaning, extract_WM, normalize, ID, method,
+                                                          nb_run, RS, blur_mm, TR_val, ICA_cleaning, extract_WM, normalize, ID, method,
                                                           False, band, extract_Vc, extract_GS, pp_orig, dir_prepro_raw_matrices, overwrite, sing_afni, sing_fsl, diary_file,
                                                           acompcor_mode=acompcor_mode, acompcor_n_fixed=acompcor_n_fixed,
                                                           acompcor_variance=acompcor_variance, acompcor_max=acompcor_max)
@@ -1199,7 +1232,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                                 dir_prepro_acpc_labels, dir_prepro_acpc, pp_acpc, anat_subject, dir_prepro_acpc_process,
                                                                 RS, nb_run, selected_atlases, panda_files, oversample_map, use_cortical_mask_func, dir_prepro_acpc_masks, TfMRI, ID,
                                                                 pp_template, dir_prepro_template_labels, dir_prepro_template_masks, pp_orig,
-                                                                n_cut, threshold_val, sing_afni, diary_file, smoothSBA, TR_val, dir_prepro_template, dir_prepro_template_process,
+                                                                n_cut, threshold_val, sing_afni, diary_file, smoothSBA_mm, TR_val, dir_prepro_template, dir_prepro_template_process,
                                                                 stats_name=stats_name)
 
                     # Step 12 (QC of the run) on the first method only: motion, tSNR, ghosting do not depend

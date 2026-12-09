@@ -123,7 +123,7 @@ def SBA(SBAspace, BASE_SS_coregistr, erod_seed, dir_prepro_orig_labels, dir_prep
                 with open(opj(direction_results, 'cortical_mask_funcrsp.json'), "w") as outfile:
                     outfile.write(json_object)
 
-                brain_masker = NiftiMasker(standardize="zscore_sample", smoothing_fwhm=smoothSBA,
+                brain_masker = NiftiMasker(standardize="zscore_sample", smoothing_fwhm=(smoothSBA or None),
                                            memory_level=0, verbose=1, t_r=TR_val,
                                            mask_img=opj(direction_results, 'cortical_mask_funcrsp.nii.gz'))
                 brain_time_series = brain_masker.fit_transform(func_filename)
@@ -262,7 +262,7 @@ def SBA(SBAspace, BASE_SS_coregistr, erod_seed, dir_prepro_orig_labels, dir_prep
                                 outfile.write(json_object)
 
                             seed_masker = NiftiLabelsMasker(labels_img=opj(direction_result_seed, Seed_name + 'rsp.nii.gz'),
-                                                            standardize='zscore_sample', resampling_target= 'data', smoothing_fwhm=smoothSBA,
+                                                            standardize='zscore_sample', resampling_target= 'data', smoothing_fwhm=(smoothSBA or None),
                                                             memory_level=0, verbose=1, t_r=TR_val)
                             seed_time_serie = seed_masker.fit_transform(func_filename)
 

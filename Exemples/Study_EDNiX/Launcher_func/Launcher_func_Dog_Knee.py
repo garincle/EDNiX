@@ -54,11 +54,11 @@ Slice_timing_info = 'Auto'
 ##### if you don't have an anat then template will be the same as anat...
 #creat_study_template was created with the anat type_norm img, and you want to use it as standart space
 creat_study_template = False # True or Fals
-blur = 0# float
+blur = 0  # step 7 smoothing (FWHM mm or 'auto'); 0: smooth only the seed maps (smoothSBA)
 #Dilate the functional brain mask by n layers
 dilate_mask = 0 # int
 SBAspace = ['func', 'atlas'] #list containing at least on of the string 'func', 'anat', 'atlas'
-smoothSBA = 3
+smoothSBA = 'auto'  # FWHM mm, or 'auto' = max(1.5 x in-plane voxel, 0.08 x brain radius), see smoothing.py
 ############ Right in a list format the steps that you want to skip
 doWARPonfunc = 'header'
 resting_or_task = 'resting'  # 'resting' or 'task'

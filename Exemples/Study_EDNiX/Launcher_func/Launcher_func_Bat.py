@@ -52,10 +52,10 @@ Slice_timing_info = 'Auto'
 ##### if you don't have an anat then template will be the same as anat...
 #creat_study_template was created with the anat type_norm img, and you want to use it as standart space
 creat_study_template = True # True or Fals
-blur = 0# float
+blur = 0  # step 7 smoothing (FWHM mm or 'auto'); 0: smooth only the seed maps (smoothSBA)
 #Dilate the functional brain mask by n layers
 dilate_mask = 0 # int
-smoothSBA = 0.4
+smoothSBA = 0.4  # manual: the BOLD header of BIDS_Washington is x10 (fd_threshold/bat_header_fix), 'auto' would read 4.7 mm voxels
 # for the seed base analysis, you need to provide the names and the labels of the regions you want to use as "seeds"
 selected_atlases = [['pcc', 0]]  # Using NEW VERSION format (single atlas)
 ############ Right in a list format the steps that you want to skip
@@ -89,7 +89,7 @@ _0_Pipeline_launcher.preprocess_fmri(
                     doWARPonfunc=doWARPonfunc, registration_type='origin', type_of_transform=type_of_transform, n_for_ANTS='lanczosWindowedSinc', aff_metric_ants=aff_metric_ants, aff_metric_ants_Transl=aff_metric_ants_Transl, dilate_mask=dilate_mask,
                     list_to_keep=list_to_keep, list_to_remove=list_to_remove, atlas_followers=[['Stuart', 'pcc'], ['ctab', 'txt'], [1, 1], [1, 1]],
                     reference='EDNiX', post_treatment_method='fMRIPrep_style',
-                    band='0.01', blur=0, do_not_correct_signal=False, extract_WM=True, extract_Vc=True, extract_GS=False,
+                    band='0.01', blur=blur, do_not_correct_signal=False, extract_WM=True, extract_Vc=True, extract_GS=False,
                     use_erode_WM_func_masks = True, use_erode_V_func_masks=True, normalize='Skip',
                     selected_atlases_matrix=[['pcc'], [0]], wanted_level_matrix=0, matrix_fit=['correlation', 'partial correlation'],
                     selected_atlases_SBA=[['pcc', 0]], panda_files_SBA=[[1]],
