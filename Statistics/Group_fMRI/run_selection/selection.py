@@ -1596,7 +1596,7 @@ def _run_selection(sri, cfg, paths, bids_configs, df_qc_by_label):
     # ---- QC tables: keep only rows that belong to each dataset -----------
     # Confirmed real case: the launcher selected QC rows with
     # str.contains(bids_name), and "BIDS_Grandjean" (Rat) is a substring of
-    # "BIDS_Grandjean2" (Mouse), so Rat's QC table also held every Mouse
+    # "BIDS_Grandjean_Mouse" (Mouse), so Rat's QC table also held every Mouse
     # row. The subject join was unaffected (ids differ) but the per-species
     # PGLS covariates (median tSNR/FD) mixed Rat and Mouse. Rows whose
     # subject is not one of this dataset's subjects are dropped here.

@@ -46,7 +46,7 @@ from Paper.analysis.paper_style import SPECIES_COLORS  # noqa: E402
 # BIDS colors - consistent mapping
 BIDS_COLORS = {
     'BIDS_Grandjean': '#0072B2',
-    'BIDS_Grandjean2': '#E69F00',
+    'BIDS_Grandjean_Mouse': '#E69F00',
     'BIDS_Boch_K9': '#009E73',
     'BIDS_Tian': '#CC79A7',
     'BIDS_Garin': '#56B4E9',
@@ -56,7 +56,7 @@ BIDS_COLORS = {
     'BIDS_Merida': '#1A5276',
     'BIDS_Park': '#2E86C1',
     'BIDS_Castrillon': '#58D68D',
-    'BIDS_Knee': '#7FBF7B',
+    'BIDS_Boch_Knee': '#7FBF7B',
     'BIDS_BenHamed_anesth': '#B8A100',
 }
 
@@ -727,7 +727,7 @@ if __name__ == "__main__":
     # ─── SPECIES CONFIGURATION ─────────────────────────────────────────────────
     species_bids_dict = {
         'Rat': '/scratch2/EDNiX/Rat/BIDS_Grandjean',
-        'Mouse': '/scratch2/EDNiX/Mouse/BIDS_Grandjean2',
+        'Mouse': '/scratch2/EDNiX/Mouse/BIDS_Grandjean_Mouse',
         'Marmoset': '/scratch2/EDNiX/Marmoset/BIDS_Tian',
         'Mouselemur': '/scratch2/EDNiX/Mouselemur/BIDS_Garin',
     }
@@ -740,7 +740,7 @@ if __name__ == "__main__":
         ],
         'Dog': [
             '/scratch2/EDNiX/Dog/BIDS_Boch_K9',
-            '/scratch2/EDNiX/Dog/BIDS_Knee',
+            '/scratch2/EDNiX/Dog/BIDS_Boch_Knee',
         ],
         'Human': [
             '/scratch2/EDNiX/Human/BIDS_Merida',

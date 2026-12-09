@@ -50,7 +50,7 @@ def main():
                "striatum", "thalamus", "hippocampus", "amygdala"]
     DATASETS = [("Dog", "Dog", "BIDS_Boch_K9", 8), ("Macaque_BenHamed", "Macaque", "BIDS_BenHamed", 9),
                 ("Macaque_ZhuGarin", "Macaque", "BIDS_Zhu_Garin", 8), ("Rat", "Rat", "BIDS_Grandjean", 8),
-                ("Mouse", "Mouse", "BIDS_Grandjean2", 10), ("Marmoset_Tian", "Marmoset", "BIDS_Tian", 7),
+                ("Mouse", "Mouse", "BIDS_Grandjean_Mouse", 10), ("Marmoset_Tian", "Marmoset", "BIDS_Tian", 7),
                 ("Marmoset_Hori", "Marmoset", "BIDS_Hori", 8), ("Mouselemur", "Mouselemur", "BIDS_Garin", 7),
                 ("Human_Castrillon", "Human", "BIDS_Castrillon", 9), ("Human_Babayan", "Human", "BIDS_Babayan", 8)]
     SHAPE = (12, 12, 14)

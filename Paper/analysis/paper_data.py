@@ -42,7 +42,7 @@ FMRI_SELECTION_ROOT = _SELECTION["OUTPUT_ROOT"]       # .../Fig_5_V15__quant20
 # ── datasets ────────────────────────────────────────────────────────────────
 # Anatomy (Figure 2, Supp. Fig. 5): every dataset with a T1/T2 processed by EDNiX.
 ANAT_DATASETS = {
-    'Mouse': ['/scratch2/EDNiX/Mouse/BIDS_Grandjean2'],
+    'Mouse': ['/scratch2/EDNiX/Mouse/BIDS_Grandjean_Mouse'],
     'Rat': ['/scratch2/EDNiX/Rat/BIDS_Grandjean'],
     'Mouselemur': ['/scratch2/EDNiX/Mouselemur/BIDS_Garin'],
     'Marmoset': ['/scratch2/EDNiX/Marmoset/BIDS_Tian',
@@ -58,7 +58,7 @@ ANAT_DATASETS = {
 }
 # Resting-state fMRI (Supp. Fig. 6, Figs 4-5): datasets with BOLD runs.
 FUNC_DATASETS = {
-    'Mouse': ['/scratch2/EDNiX/Mouse/BIDS_Grandjean2'],
+    'Mouse': ['/scratch2/EDNiX/Mouse/BIDS_Grandjean_Mouse'],
     'Rat': ['/scratch2/EDNiX/Rat/BIDS_Grandjean'],
     'Mouselemur': ['/scratch2/EDNiX/Mouselemur/BIDS_Garin'],
     'Marmoset': ['/scratch2/EDNiX/Marmoset/BIDS_Tian',
@@ -70,7 +70,7 @@ FUNC_DATASETS = {
     'Human': ['/scratch2/EDNiX/Human/BIDS_Castrillon',
               '/scratch2/EDNiX/Human/BIDS_Babayan'],
     'Dog': ['/scratch2/EDNiX/Dog/BIDS_Boch_K9',
-            '/scratch2/EDNiX/Dog/BIDS_Knee'],
+            '/scratch2/EDNiX/Dog/BIDS_Boch_Knee'],
 }
 
 # Cortical regions drawn per atlas level (regions with vertices on the pial

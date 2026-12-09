@@ -20,7 +20,7 @@ from Tools.ednix_checkpoint import anat_resume_groups
 # Where are the data
 
 # Override os.path.join to always return Linux-style paths
-bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Mouse/BIDS_Grandjean2/'))
+bids_dir = Load_subject_with_BIDS.linux_path(opj(DATA_ROOT, 'Mouse/BIDS_Grandjean_Mouse/'))
 
 # which format ?
 BIDStype = 1

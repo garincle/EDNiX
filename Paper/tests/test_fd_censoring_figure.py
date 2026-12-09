@@ -26,7 +26,7 @@ def test_supp7_is_fd_and_draws_png(tmp_path):
     # 2026-12-07: head-motion censoring right after the functional QC; Supp. 8 (FreeSurfer) is standalone
     assert pst.SECTIONS.index("supp7") == pst.SECTIONS.index("supp6") + 1 and "supp8" not in pst.SECTIONS
     datasets = {}
-    for i, (sp, name) in enumerate((('Macaque', 'BIDS_BenHamed'), ('Mouse', 'BIDS_Grandjean2'),
+    for i, (sp, name) in enumerate((('Macaque', 'BIDS_BenHamed'), ('Mouse', 'BIDS_Grandjean_Mouse'),
                                     ('Human', 'BIDS_Castrillon'))):
         bids = str(tmp_path / sp / name)
         for s in range(3):
