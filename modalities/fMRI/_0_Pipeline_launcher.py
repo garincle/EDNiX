@@ -297,7 +297,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     run_max_censored=0.5, run_min_minutes=5.0,
                     selected_atlases_matrix='all', wanted_level_matrix='all', matrix_fit=['covariance', 'correlation', 'partial correlation'],
                     selected_atlases_SBA='default', panda_files_SBA='default',
-                    SBAspace=['func', 'anat', 'atlas'], erod_seed=True, smoothSBA=False,
+                    SBAspace=['func', 'anat', 'atlas'], erod_seed=True, smoothSBA=False, roi_erosion=0.5,
                     intra_thresh=0.240, delta_thresh=0.05,
                     oversample_map=False, use_cortical_mask_func=False, n_cut=10, threshold_val=10,doBALSAspace=False, process_nopostpro=False, **kwargs):
 
@@ -511,7 +511,13 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
     SBAspace : list, optional
         Space(s) for SBA outputs ('func', 'anat', 'atlas').
     erod_seed : bool, optional
-        Erode seed masks for SBA.
+        Erode seed masks for SBA (with the roi_erosion rule). False: seeds kept whole.
+    roi_erosion : float or None, optional
+        Erosion of the atlas regions before their time series are extracted (step 10 matrices, step 11
+        seeds; modalities/fMRI/roi_erosion.py). A fraction f (default 0.5): each region is eroded by the
+        largest number of voxels (<= 2) that keeps at least f of its voxels and at least 10 voxels, else it is
+        kept whole (thin cortical regions stay whole, large subcortical ones lose their border). None: no
+        erosion. The voxels kept per region are written in the diary and in *_filtered_eroded.json.
     smoothSBA : float or 'auto', optional
         Gaussian smoothing (FWHM, mm) of the time series before the seed-based correlation of step 11
         (nilearn smoothing_fwhm, on the residual of each space: in template space its grid is the
@@ -1235,7 +1241,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                         else:
                             _10_Correl_matrix.correl_matrix(pp_orig, RS, nb_run, selected_atlases_matrix, segmentation_name_list,
                                                             ID, Session, TR_val, dir_prepro_orig_labels, dir_prepro_orig, matrix_fit,
-                                                            sing_afni, diary_file, stats_name=stats_name)
+                                                            sing_afni, diary_file, stats_name=stats_name, roi_erosion=roi_erosion)
 
                         if 11 in skip_here:
                             nl = 'skip step ' + str(11)
@@ -1247,7 +1253,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                                 RS, nb_run, selected_atlases, panda_files, oversample_map, use_cortical_mask_func, dir_prepro_acpc_masks, TfMRI, ID,
                                                                 pp_template, dir_prepro_template_labels, dir_prepro_template_masks, pp_orig,
                                                                 n_cut, threshold_val, sing_afni, diary_file, smoothSBA_mm, TR_val, dir_prepro_template, dir_prepro_template_process,
-                                                                stats_name=stats_name)
+                                                                stats_name=stats_name, roi_erosion=roi_erosion)
 
                     # Step 12 (QC of the run) on the first method only: motion, tSNR, ghosting do not depend
                     # on the denoising; its FWHM is the one of the first method's residual.

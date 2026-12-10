@@ -18,38 +18,15 @@ ope = os.path.exists
 
 from Tools import run_cmd
 from modalities.fMRI.extract_filename import extract_filename
+from modalities.fMRI import roi_erosion as roi_erosion_mod
 
 
 #################################################################################################
 ####Seed base analysis
 #################################################################################################
-def erode_atlas_labels(atlas_data, max_iter=2, min_voxels=1):
-    """
-    Label-wise erosion. For each label, apply the largest number of erosion
-    iterations (<= max_iter) that leaves >= min_voxels; otherwise keep the
-    original region. Returns (eroded_atlas, {label: n_iterations_applied}).
-    """
-    atlas_int = np.rint(atlas_data).astype(np.int64)
-    out = np.zeros_like(atlas_int)
-    report = {}
-    for label in np.unique(atlas_int):
-        if label == 0:
-            continue
-        region = atlas_int == label
-        kept, applied = region, 0
-        for it in range(max_iter, 0, -1):
-            er = ndimage.binary_erosion(region, iterations=it)
-            if er.sum() >= min_voxels:
-                kept, applied = er, it
-                break
-        out[kept] = label
-        report[int(label)] = applied
-    return out.astype(atlas_data.dtype), report
-
-
 def correl_matrix(dir_prepro_orig_postprocessed, RS, nb_run, selected_atlases_matrix, segmentation_name_list,
                   ID, Session, TR_val, dir_prepro_orig_labels, dir_prepro_orig, matrix_fit,
-                  sing_afni,diary_file, stats_name='Stats'):
+                  sing_afni,diary_file, stats_name='Stats', roi_erosion=roi_erosion_mod.DEFAULT_FRACTION):
 
     nl = '##  Working on step ' + str(10) + '(function: _10_Correl_matrix).  ##'
     run_cmd.msg(nl, diary_file, 'HEADER')
@@ -202,21 +179,27 @@ def correl_matrix(dir_prepro_orig_postprocessed, RS, nb_run, selected_atlases_ma
                 with open(opj(output_results, '_'.join([runname,'filtered.json'])), "w") as outfile:
                     outfile.write(json_object)
 
-                ################## EROD the atlas labels (up to 2 voxels) ##################
+                ################## EROD the atlas labels (relative rule, see roi_erosion.py) ##################
                 atlas_path = opj(output_results, '_'.join([runname, 'filtered.nii.gz']))
                 atlas_img = ants.image_read(atlas_path)
-                final_result, erosion_report = erode_atlas_labels(atlas_img.numpy(), max_iter=2, min_voxels=1)
+                final_result, erosion_report = roi_erosion_mod.erode_labels(atlas_img.numpy(), roi_erosion=roi_erosion)
                 labels_final = sorted(erosion_report.keys())
-                run_cmd.msg(f'INFO: erosion iterations per label: {erosion_report}', diary_file, 'ENDC')
+                run_cmd.msg(f'INFO: ROI erosion (roi_erosion={roi_erosion}): {roi_erosion_mod.summary(erosion_report)}',
+                            diary_file, 'OKGREEN')
+                run_cmd.msg('INFO: voxels per label before -> after (iterations): ' +
+                            ', '.join(f"{k}: {v['voxels_before']}->{v['voxels_after']} ({v['iterations']})"
+                                      for k, v in erosion_report.items()), diary_file, 'ENDC')
 
                 final_atlas = ants.from_numpy(final_result, spacing=atlas_img.spacing, origin=atlas_img.origin,
                                               direction=atlas_img.direction)
                 output_path = opj(output_results, '_'.join([runname, 'filtered', 'eroded.nii.gz']))
                 ants.image_write(final_atlas, output_path)
                 dictionary = {"Sources": atlas_filename,
-                              "Description": 'Label-wise erosion, max 2 voxels, original region kept if emptied '
-                                             '(scipy.ndimage, ANTsPy).',
-                              "ErosionIterations": {str(k): v for k, v in erosion_report.items()}}
+                              "Description": ('No erosion (roi_erosion=None).' if roi_erosion_mod.resolve(roi_erosion) is None
+                                             else f'Label-wise erosion: largest k <= {roi_erosion_mod.MAX_ITER} iterations '
+                                                  f'keeping >= {roi_erosion} of the label and >= {roi_erosion_mod.MIN_VOXELS} '
+                                                  f'voxels, else none (scipy.ndimage, modalities/fMRI/roi_erosion.py).'),
+                              "Erosion": {str(k): v for k, v in erosion_report.items()}}
                 with open(opj(output_results, '_'.join([runname, 'filtered', 'eroded.json'])), "w") as outfile:
                     outfile.write(json.dumps(dictionary, indent=2))
                 run_cmd.msg(f"Eroded atlas saved to: {output_path}", diary_file, 'ENDC')
