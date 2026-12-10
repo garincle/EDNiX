@@ -5,7 +5,6 @@ import numpy as np
 import ants
 import pandas as pd
 import nibabel as nib
-from scipy import signal as scipy_signal
 from sklearn.decomposition import PCA
 
 opj = os.path.join
