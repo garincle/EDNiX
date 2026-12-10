@@ -87,6 +87,7 @@ def make_subject(T=200, tr=2.0, seed=0, censor=True, header_tr=None):
     brain = np.zeros(shape, bool); brain[2:14, 2:14, 1:9] = True
     wm = np.zeros(shape, bool); wm[5:11, 5:11, 3:7] = True
     csf = np.zeros(shape, bool); csf[7:9, 7:9, 4:6] = True
+    gm = brain.copy(); gm[4:12, 4:12, 2:8] = False                    # cortex: the shell of the brain
     motion = np.cumsum(rng.normal(0, 0.02, (T, 6)), axis=0)
     noise_ts = rng.normal(size=(T, 2))
     data = 1000 + rng.normal(0, 5, shape + (T,)) + (motion[:, :1].T * 50)[None, None] + \
@@ -97,7 +98,7 @@ def make_subject(T=200, tr=2.0, seed=0, censor=True, header_tr=None):
         img = nib.Nifti1Image(data.astype('f4'), A)
         img.header.set_zooms((2, 2, 2, tr if header_tr is None else header_tr)); img.header.set_xyzt_units('mm', 'sec')
         nib.save(img, os.path.join(dirs['proc'], rs + name))
-    for n, m in (('mask_ref', brain), ('Wmask', wm), ('Vmask', csf)):
+    for n, m in (('mask_ref', brain), ('Wmask', wm), ('Vmask', csf), ('Gmask', gm)):
         nib.save(nib.Nifti1Image(m.astype('u1'), A), os.path.join(dirs['masks'], n + '.nii.gz'))
     keep = np.ones(T, int)
     if censor: keep[[10, 11, 50]] = 0

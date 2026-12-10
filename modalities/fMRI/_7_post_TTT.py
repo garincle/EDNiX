@@ -15,6 +15,7 @@ ope = os.path.exists
 
 from Tools import run_cmd
 from modalities.fMRI.extract_filename import extract_filename
+from modalities.fMRI import compcor_masks
 
 
 # =============================================================================
@@ -61,11 +62,16 @@ def _dct_basis(n_trs, tr_sec, hp_cutoff):
                             for k in range(1, n_cos + 1)]) if n_cos else np.zeros((n_trs, 0))
 
 
-def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff):
+def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep=None):
     """
-    Voxel time series of a tissue mask, (T, n_voxels), prepared for CompCor as in
-    fMRIPrep (pre_filter='cosine'): high-pass with the cosine basis of the analysis
-    band (linear detrend if there is no high-pass), then standardised per voxel.
+    Voxel time series of a tissue mask, prepared for CompCor as in fMRIPrep
+    (pre_filter='cosine'): high-pass with the cosine basis of the analysis band
+    (linear detrend if there is no high-pass), then standardised per voxel.
+
+    keep: boolean (T,) of the uncensored volumes, or None for all volumes. With `keep`,
+    the filter is fitted and the standardisation computed on the kept volumes only, and
+    only their rows are returned, (n_kept, n_voxels): the volumes that the censoring
+    removes from the regression (3dTproject -censor) no longer shape the components.
     """
     mask = np.asarray(nib.load(mask_path).dataobj) > 0
     if mask.shape != data.shape[:3]:
@@ -74,43 +80,57 @@ def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff):
     if ts.shape[1] == 0:
         raise ValueError(f'aCompCor: mask {mask_path} contains no voxels.')
     n_trs = ts.shape[0]
+    rows = np.ones(n_trs, bool) if keep is None else np.asarray(keep, bool)
+    if rows.shape != (n_trs,):
+        raise ValueError(f'aCompCor: censor vector of length {rows.size}, expected {n_trs}')
     basis = np.column_stack([np.ones(n_trs), _dct_basis(n_trs, tr_sec, hp_cutoff)])
-    if basis.shape[1] > 1:
-        ts = ts - basis @ np.linalg.lstsq(basis, ts, rcond=None)[0]
-    else:
-        ts = scipy_signal.detrend(ts, axis=0, type='linear')
+    if basis.shape[1] == 1:
+        basis = np.column_stack([basis, np.linspace(-1.0, 1.0, n_trs)])      # linear detrend
+    ts = ts[rows] - basis[rows] @ np.linalg.lstsq(basis[rows], ts[rows], rcond=None)[0]
     std = ts.std(axis=0)
     std[std == 0] = 1.0
     return ts / std
 
 
-def _acompcor(func, mask_path, n_components=3, tr_sec=None, hp_cutoff=0.0):
+def _embed(components, keep, n_trs):
+    """Components computed on the kept volumes, back on all volumes (0 at censored volumes)."""
+    if keep is None:
+        return components
+    out = np.zeros((n_trs, components.shape[1]))
+    out[np.asarray(keep, bool)] = components
+    return out
+
+
+def _acompcor(func, mask_path, n_components=3, tr_sec=None, hp_cutoff=0.0, keep=None):
     """
     Anatomical CompCor with a fixed number of components (Behzadi et al. 2007;
     fMRIPrep: Esteban et al. 2019). `func` is a path or a (X, Y, Z, T) array.
+    keep: uncensored volumes (see _tissue_timeseries), or None.
     Returns (components (T, n), fraction of variance of each component).
     """
-    ts = _tissue_timeseries(_load_4d(func), mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0)
+    data = _load_4d(func)
+    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep)
     n_comp = min(n_components, ts.shape[1], ts.shape[0] - 1)
     U, S, _ = np.linalg.svd(ts, full_matrices=False)
-    return U[:, :n_comp], (S[:n_comp] ** 2) / np.sum(S ** 2)
+    return _embed(U[:, :n_comp], keep, data.shape[3]), (S[:n_comp] ** 2) / np.sum(S ** 2)
 
 
 def _acompcor_adaptive(func, mask_path, variance_threshold=0.50, max_components=5,
-                       min_components=1, tr_sec=None, hp_cutoff=0.0):
+                       min_components=1, tr_sec=None, hp_cutoff=0.0, keep=None):
     """
     Adaptive aCompCor (aCompCor50-like): as many components as needed to explain
     `variance_threshold` of the variance in the mask, capped at `max_components`.
-    One SVD (the previous version fitted the PCA twice).
+    One SVD (the previous version fitted the PCA twice). keep: see _tissue_timeseries.
     Returns (components (T, n), fraction of variance of each, n).
     """
-    ts = _tissue_timeseries(_load_4d(func), mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0)
+    data = _load_4d(func)
+    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep)
     U, S, _ = np.linalg.svd(ts, full_matrices=False)
     var = (S ** 2) / np.sum(S ** 2)
     n_max = min(ts.shape[0] - 1, ts.shape[1])
     n_needed = int(np.searchsorted(np.cumsum(var), variance_threshold) + 1)
     n_comp = max(min_components, min(n_needed, max_components, n_max))
-    return U[:, :n_comp], var[:n_comp], n_comp
+    return _embed(U[:, :n_comp], keep, data.shape[3]), var[:n_comp], n_comp
 
 
 def _phase_randomized(ts, rng):
@@ -158,19 +178,21 @@ def _n_components_parallel(ts, n_surrogates=20, quantile=0.99, max_voxels=5000, 
 
 
 def _acompcor_parallel(func, mask_path, max_components=15, tr_sec=None, hp_cutoff=0.0,
-                       n_surrogates=20, quantile=0.99, seed=0):
+                       n_surrogates=20, quantile=0.99, seed=0, keep=None):
     """
     aCompCor with the number of components chosen against a null (see _n_components_parallel).
     max_components is a safety cap only; `capped` tells whether it was reached.
+    keep: see _tissue_timeseries.
     Returns (components (T, n), fraction of variance of each, n, capped). n may be 0.
     """
-    ts = _tissue_timeseries(_load_4d(func), mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0)
+    data = _load_4d(func)
+    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep)
     n, _, _ = _n_components_parallel(ts, n_surrogates, quantile, seed=seed)
     capped = n > max_components
     n = min(n, max_components)
     U, S, _ = np.linalg.svd(ts, full_matrices=False)
     var = (S ** 2) / np.sum(S ** 2)
-    return U[:, :n], var[:n], n, capped
+    return _embed(U[:, :n], keep, data.shape[3]), var[:n], n, capped
 
 
 def _parse_band(band, tr_sec):
@@ -329,7 +351,9 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                       acompcor_mode='fixed',
                       acompcor_n_fixed=5,
                       acompcor_variance=0.50,
-                      acompcor_max=15):
+                      acompcor_max=15,
+                      acompcor_gm_distance=compcor_masks.DEFAULT_DISTANCE,
+                      acompcor_exclude_censored=True):
 
     run_cmd.msg(
         '##  Working on step 7 (function: _7_post_TTT).  ##',
@@ -750,6 +774,26 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                 wm_mask  = opj(dir_prepro_orig_masks, 'Wmask.nii.gz')
                 csf_mask = opj(dir_prepro_orig_masks, 'Vmask.nii.gz')
 
+                # Uncensored volumes: the components are computed on them only, as the
+                # regression itself (3dTproject -censor) ignores the censored volumes.
+                keep_acc = None
+                if acompcor_exclude_censored and censore1D and ope(censore1D):
+                    keep_acc = np.loadtxt(censore1D).astype(bool).reshape(-1)
+                    if keep_acc.size != n_trs:
+                        raise ValueError(f'{opb(censore1D)} has {keep_acc.size} rows, expected {n_trs}')
+                    run_cmd.msg(f'INFO: aCompCor PCA on the {int(keep_acc.sum())}/{n_trs} uncensored volumes '
+                                f'(components set to 0 at censored volumes).', diary_file, 'OKCYAN')
+
+                # Tissue masks kept away from the grey matter on the functional grid
+                # (the anatomical erosion is one anatomical voxel only, see compcor_masks)
+                gm_distance = compcor_masks.resolve(acompcor_gm_distance)
+                gm_paths = [p for p in (opj(dir_prepro_orig_masks, 'WBGmask.nii.gz'),
+                                        opj(dir_prepro_orig_masks, 'Gmask.nii.gz')) if ope(p)]
+                if gm_distance is not None and not gm_paths:
+                    run_cmd.msg('WARNING: no grey-matter mask (WBGmask / Gmask) in the functional space: the '
+                                'aCompCor masks are used as given, without the distance to grey matter.',
+                                diary_file, 'WARNING')
+
                 tissue_report = {}
                 for tissue_label, mask_path in [('WM', wm_mask),
                                                 ('CSF', csf_mask)]:
@@ -760,14 +804,35 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                             f'aCompCor skipped for {tissue_label}.',
                             diary_file, 'WARNING')
                         continue
+                    refine_report = None
+                    if gm_distance is not None and gm_paths:
+                        refined = opj(dir_prepro_orig_postprocessed,
+                                      root_RS + f'_desc-acompcor{tissue_label}_mask.nii.gz')
+                        refine_report = compcor_masks.refine_file(mask_path, gm_paths, refined,
+                                                                  min_distance=gm_distance,
+                                                                  min_voxels=MIN_TISSUE_VOXELS)
+                        used = refine_report['distance']
+                        run_cmd.msg(
+                            f'INFO: aCompCor {tissue_label} mask: {refine_report["voxels_before"]} -> '
+                            f'{refine_report["voxels_after"]} voxels at >= '
+                            + (f'{used:g} functional voxel(s) from grey matter' if used is not None
+                               else 'no distance (too few voxels left: mask used as given)')
+                            + f' ({100 * refine_report["fraction_within_1_voxel_of_gm"]:.0f} % of the original '
+                              f'mask within 1 voxel of grey matter)',
+                            diary_file, 'OKCYAN' if used == gm_distance else 'WARNING')
+                        mask_path = refined
                     if _tissue_too_small(tissue_label, mask_path, root_RS, diary_file, tissue_report):
                         continue
+                    if refine_report is not None:
+                        tissue_report[tissue_label]['gm_distance'] = refine_report
+                    tissue_report[tissue_label]['pca_volumes'] = (int(keep_acc.sum()) if keep_acc is not None
+                                                                  else n_trs)
                     # an error here stops the run (it was downgraded to a warning, so a run could
                     # silently lose its aCompCor regressors)
                     if acompcor_mode == 'parallel':
                         comps, var_exp, n_used, capped = _acompcor_parallel(
                             data, mask_path, max_components=acompcor_max,
-                            tr_sec=tr_sec, hp_cutoff=hp_cutoff)
+                            tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc)
                         run_cmd.msg(
                             f'INFO: aCompCor {tissue_label} (parallel analysis) — {n_used} component(s) above '
                             f'chance' + (f', capped at {acompcor_max}' if capped else ''),
@@ -778,7 +843,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                                 data, mask_path,
                                 variance_threshold=acompcor_variance,
                                 max_components=acompcor_max,
-                                tr_sec=tr_sec, hp_cutoff=hp_cutoff)
+                                tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc)
                             reached = float(np.cumsum(var_exp)[-1])
                             run_cmd.msg(
                                 f'INFO: aCompCor {tissue_label} (variance criterion) — {n_used} components, '
@@ -795,7 +860,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                             comps, var_exp = _acompcor(
                                 data, mask_path,
                                 n_components=acompcor_n_fixed,
-                                tr_sec=tr_sec, hp_cutoff=hp_cutoff)
+                                tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc)
                             n_used = comps.shape[1]
                             run_cmd.msg(
                                 f'INFO: aCompCor {tissue_label} (fixed) — {n_used} components, '
@@ -803,7 +868,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                                 diary_file, 'OKGREEN')
                         # diagnostic: how many components stand above chance in this mask
                         n_chance = _n_components_parallel(
-                            _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff))[0]
+                            _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep_acc))[0]
                         run_cmd.msg(
                             f'INFO: aCompCor {tissue_label}: parallel analysis finds {n_chance} component(s) above '
                             f'chance ({n_used} used)', diary_file, 'OKCYAN')
@@ -812,7 +877,9 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                         regressors[f'aCompCor_{tissue_label}_PC{k+1:02d}'] = comps[:, k]
 
                 with open(opj(dir_prepro_orig_postprocessed, root_RS + '_tissue_regressors.json'), 'w') as fh:
-                    json.dump(dict(method='fMRIPrep_style', tissues=tissue_report), fh, indent=2)
+                    json.dump(dict(method='fMRIPrep_style', tissues=tissue_report,
+                                   acompcor_gm_distance=gm_distance,
+                                   acompcor_exclude_censored=bool(acompcor_exclude_censored)), fh, indent=2)
 
                 # ---- Optional global signal ---------------------------------
                 # fMRIPrep definition: mean signal within the brain mask.
