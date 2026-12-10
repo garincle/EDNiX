@@ -20,6 +20,7 @@ opi = os.path.isfile
 
 from Tools import run_cmd
 from modalities.fMRI.extract_filename import extract_filename
+from modalities.fMRI import roi_erosion as roi_erosion_mod
 
 
 #################################################################################################
@@ -30,7 +31,7 @@ def SBA(SBAspace, BASE_SS_coregistr, erod_seed, dir_prepro_orig_labels, dir_prep
     RS, nb_run, selected_atlases, panda_files, oversample_map, use_cortical_mask_func, dir_prepro_acpc_masks, TfMRI, ID,
     dir_prepro_template_postprocessed, dir_prepro_template_labels, dir_prepro_template_masks, dir_prepro_orig_postprocessed,
     n_cut, threshold_val, sing_afni, diary_file, smoothSBA, TR_val, dir_prepro_template, dir_prepro_template_process,
-    stats_name='Stats'):
+    stats_name='Stats', roi_erosion=roi_erosion_mod.DEFAULT_FRACTION):
 
 
     nl = '##  Working on step ' + str(11) + '(function: _11_Seed_base_many_regionsatlas).  ##'
@@ -196,39 +197,14 @@ def SBA(SBAspace, BASE_SS_coregistr, erod_seed, dir_prepro_orig_labels, dir_prep
                             # we added this additional "security" :
 
                             #####        Erosion of the seed, if possible        #####
-                            # Erosion function
-                            def erode_region(region, iterations=1):
-                                binary_mask = region > 0  # Create a binary mask of the region
-                                eroded_mask = ndimage.binary_erosion(binary_mask, iterations=iterations)
-                                return eroded_mask.astype(np.uint8)
-
-                            # Create an empty array to store the final results
-                            final_result = np.zeros_like(atlas_img.numpy())
-
-                            # Iterate over each label in the atlas, skipping background (0)
-
-                            for label in labels:
-                                if label == 0:
-                                    continue  # Skip background
-                                nl = f"Processing label: {label}"
-                                run_cmd.msg(nl, diary_file, 'OKGREEN')
-
-                                # Isolate the current region (region is 1 where label matches, else 0)
-                                region_mask = (atlas_img.numpy() == label).astype(np.uint8)
-                                if erod_seed == True:
-
-                                    # Try erosion by 1 voxel
-                                    eroded_region_1 = erode_region(region_mask, iterations=1)
-                                    if np.sum(eroded_region_1) > 10:  # Check if the region still has enough voxels
-                                        nl = f"Label {label}: Eroded by 1 voxel, still has voxels."
-                                        run_cmd.msg(nl, diary_file, 'OKGREEN')
-                                        final_result[eroded_region_1 > 0] = label
-                                    else:
-                                        nl = f"Label {label}: Eroding by 1 voxel removes too many voxels, keeping original region."
-                                        run_cmd.msg(nl, diary_file, 'OKGREEN')
-                                        final_result[region_mask > 0] = label  # Keep the original mask
-                                else:
-                                    final_result[region_mask > 0] = label  # Keep the original mask
+                            # Same relative rule as the regions of step 10 (roi_erosion.py): largest erosion
+                            # (<= 2 voxels) that keeps >= roi_erosion of the seed and >= 10 voxels, else none.
+                            final_result, seed_report = roi_erosion_mod.erode_labels(
+                                atlas_img.numpy(), roi_erosion=(roi_erosion if erod_seed else None))
+                            for _lab, _r in seed_report.items():
+                                run_cmd.msg(f"INFO: seed {Seed_name} (label {Seed_label}): {_r['voxels_before']} -> "
+                                            f"{_r['voxels_after']} voxels, eroded by {_r['iterations']} voxel(s) "
+                                            f"(erod_seed={erod_seed}, roi_erosion={roi_erosion})", diary_file, 'OKGREEN')
 
                             # Save the final eroded atlas
                             output_path = opj(direction_result_seed, Seed_name + 'eroded.nii.gz')
