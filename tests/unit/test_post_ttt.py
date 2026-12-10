@@ -279,7 +279,7 @@ def test_acompcor_on_uncensored_volumes_ignores_the_spikes():
 
 
 def test_fmriprep_style_writes_the_acompcor_masks_and_report(emu):
-    out, keep, warn = emu.run('fMRIPrep_style', 'Skip', GS=False, Vc=False)
+    out, _, warn = emu.run('fMRIPrep_style', 'Skip', GS=False, Vc=False)
     assert out is not None, warn
     msgs = [m for c, m in emu.MSG]
     assert any('aCompCor WM mask' in m and 'from grey matter' in m for m in msgs)
