@@ -291,6 +291,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     band='0.01 0.1', blur=0, do_not_correct_signal = False, extract_WM=True, extract_Vc = False, extract_GS = False,
                     use_erode_WM_func_masks = True, use_erode_V_func_masks=True, normalize='Skip',
                     acompcor_mode='fixed', acompcor_n_fixed=5, acompcor_variance=0.50, acompcor_max=15,
+                    acompcor_gm_distance=2.0, acompcor_exclude_censored=True,
                     motion_mask='None', motion_mask_erode=3, motion_method='ants',
                     fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose',
                     run_max_censored=0.5, run_min_minutes=5.0,
@@ -488,6 +489,17 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
         Fraction of the variance to explain in 'adaptive' mode (default 0.50).
     acompcor_max : int, optional
         Cap on the number of aCompCor components per tissue in 'adaptive' and 'parallel' modes (default 15).
+    acompcor_gm_distance : float or None, optional
+        fMRIPrep_style only. The aCompCor white-matter and ventricle masks keep only the voxels at
+        least this many functional voxels (in-plane size) from the grey matter (WBGmask / Gmask of
+        the functional space), relaxed by 0.5 voxel down to 1.5, then the mask as given, when fewer
+        than 10 voxels are left (default 2.0). The anatomical masks are eroded by one ANATOMICAL voxel
+        only: at the functional resolution most of their voxels touch the cortex and the components
+        remove neuronal signal. None: masks as given (behaviour before this option).
+    acompcor_exclude_censored : bool, optional
+        fMRIPrep_style only. Compute the aCompCor PCA on the uncensored volumes only (components set to
+        0 at censored volumes, which the regression ignores anyway). Default True; False: all volumes
+        (behaviour before this option), so the high-motion volumes shape the components.
     use_erode_WM_func_masks, use_erode_V_func_masks : bool, optional
         Apply erosion to WM and ventricle masks.
     normalize : str, optional
@@ -1197,7 +1209,9 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                           nb_run, RS, blur_mm, TR_val, ICA_cleaning, extract_WM, normalize, ID, method,
                                                           False, band, extract_Vc, extract_GS, pp_orig, dir_prepro_raw_matrices, overwrite, sing_afni, sing_fsl, diary_file,
                                                           acompcor_mode=acompcor_mode, acompcor_n_fixed=acompcor_n_fixed,
-                                                          acompcor_variance=acompcor_variance, acompcor_max=acompcor_max)
+                                                          acompcor_variance=acompcor_variance, acompcor_max=acompcor_max,
+                                                          acompcor_gm_distance=acompcor_gm_distance,
+                                                          acompcor_exclude_censored=acompcor_exclude_censored)
 
                         if 8 in skip_here:
                             nl = 'skip step ' + str(8)

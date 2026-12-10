@@ -231,3 +231,56 @@ def test_steps_10_11_13_default_to_the_usual_folders():
     p = inspect.signature(_14_fMRI_QC_matrix.fMRI_QC_matrix).parameters
     assert p['stats_name'].default == 'Stats' and p['qc_name'].default == 'QC'
     assert inspect.signature(L.preprocess_fmri).parameters['post_treatment_method'].default == 'fMRIPrep_style'
+
+
+# ---- aCompCor masks away from grey matter, PCA on uncensored volumes ----------------------------
+
+def test_compcor_mask_keeps_away_from_grey_matter():
+    from modalities.fMRI import compcor_masks as C
+    shape = (20, 20, 20)
+    gm = np.zeros(shape, bool); gm[2:18, 2:18, 2:18] = True; gm[4:16, 4:16, 4:16] = False   # 2-voxel shell
+    wm = np.zeros(shape, bool); wm[4:16, 4:16, 4:16] = True                                  # touches the shell
+    mask, rep = C.refine(wm, gm, (1.0, 1.0, 1.0), min_distance=2.0)
+    assert rep['distance'] == 2.0 and rep['fraction_within_1_voxel_of_gm'] > 0.4
+    assert mask.sum() == 10 ** 3                                     # 12^3 cube minus its outer layer
+    d = C.distance_to_gm(gm, (1.0, 1.0, 1.0))
+    assert d[mask].min() >= 2.0 and not (mask & gm).any()
+    # anisotropic voxels: the distance is in in-plane voxels
+    assert C.voxel_unit((1.25, 1.25, 1.375)) == 1.25
+    # too few voxels: relaxed, then the mask as given
+    small = np.zeros(shape, bool); small[4:7, 4:7, 4:7] = True
+    m2, r2 = C.refine(small, gm, (1.0, 1.0, 1.0), min_distance=2.0, min_voxels=10)
+    assert r2['distance'] is None and m2.sum() == 27
+    assert C.candidate_distances(3.0) == [3.0, 2.5, 2.0, 1.5, None]
+    for off in (None, 0, 'none', False):
+        assert C.resolve(off) is None
+        assert C.refine(wm, gm, (1, 1, 1), off)[0].sum() == wm.sum()
+
+
+def test_acompcor_on_uncensored_volumes_ignores_the_spikes():
+    import nibabel as nib, tempfile
+    rng = np.random.default_rng(0)
+    T, shape = 200, (8, 8, 4)
+    from scipy.signal import detrend
+    slow = detrend(np.cumsum(rng.normal(size=T))); slow /= slow.std()
+    keep = np.ones(T, bool); spikes = rng.choice(T, 20, replace=False); keep[spikes] = False
+    spike_ts = np.zeros(T); spike_ts[spikes] = 30 * rng.choice([-1, 1], 20)
+    w = rng.normal(1, 0.2, shape)
+    data = (w[..., None] * slow + rng.normal(0, 1, shape)[..., None] * spike_ts
+            + rng.normal(0, 0.5, shape + (T,)) + 100).astype('f4')
+    mpath = os.path.join(tempfile.mkdtemp(), 'm.nii.gz')
+    nib.save(nib.Nifti1Image(np.ones(shape, 'u1'), np.eye(4)), mpath)
+    all_c, _ = N._acompcor(data, mpath, 1, tr_sec=2.0, hp_cutoff=0.0)
+    kept_c, _ = N._acompcor(data, mpath, 1, tr_sec=2.0, hp_cutoff=0.0, keep=keep)
+    r_all = abs(np.corrcoef(all_c[keep, 0], slow[keep])[0, 1])
+    r_kept = abs(np.corrcoef(kept_c[keep, 0], slow[keep])[0, 1])
+    assert r_kept > 0.95 and r_all < 0.5, (r_kept, r_all)
+    assert kept_c.shape == (T, 1) and np.all(kept_c[~keep] == 0)
+
+
+def test_fmriprep_style_writes_the_acompcor_masks_and_report(emu):
+    out, _, warn = emu.run('fMRIPrep_style', 'Skip', GS=False, Vc=False)
+    assert out is not None, warn
+    msgs = [m for c, m in emu.MSG]
+    assert any('aCompCor WM mask' in m and 'from grey matter' in m for m in msgs)
+    assert any('uncensored volumes' in m for m in msgs)

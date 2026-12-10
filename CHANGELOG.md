@@ -1,5 +1,12 @@
 # Changelog
 
+## fMRI: aCompCor masks away from grey matter, PCA on uncensored volumes, December 2026
+
+- The aCompCor white-matter and ventricle masks were eroded by one *anatomical* voxel, then resampled to the functional grid: at the functional resolution 56-89 % of their voxels touch grey matter (awake macaque 1.25 mm, dog, marmoset), and in the macaque the components removed neuronal signal (V1 homotopic r 0.74 with motion regressors only, 0.12 after step 7).
+- `fMRIPrep_style` now keeps the voxels at least `acompcor_gm_distance` functional voxels (in-plane size, default 2) from the grey matter (`WBGmask` ∪ `Gmask` of the functional space), relaxed by 0.5 voxel down to 1.5, then the mask as given, below 10 voxels (`modalities/fMRI/compcor_masks.py`). Masks used: `<run>_desc-acompcor{WM,CSF}_mask.nii.gz`; counts and distance in `*_tissue_regressors.json`.
+- The PCA is computed on the uncensored volumes only (`acompcor_exclude_censored=True`; components 0 at censored volumes, which 3dTproject ignores): the censored high-motion volumes dominated the leading components (macaque V1 homotopic r 0.12 -> 0.44 with this change alone).
+- `acompcor_gm_distance=None, acompcor_exclude_censored=False` restores the previous behaviour. **Results change: step 7 and every later step must be run again.**
+
 ## fMRI: relative erosion of the atlas regions (steps 10 and 11), December 2026
 
 - Step 10 eroded every region by 2 voxels as soon as one voxel was left (`erode_atlas_labels(max_iter=2, min_voxels=1)`): at the functional resolution the cortex (1-3 voxels thick) was reduced to a skeleton of a few voxels and the matrices fell to r ~ 0 in every species (macaque BenHamed run: 1647 voxels left for 60 regions, mean r 0.009 against 0.080 with the regions whole). Step 11 eroded the seed by 1 voxel whenever more than 10 voxels were left (marmoset / rodent retrosplenial seed: 12-30 % of its voxels kept).

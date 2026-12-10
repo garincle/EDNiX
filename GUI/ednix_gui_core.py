@@ -747,6 +747,8 @@ CURATED = {
     'acompcor_n_fixed': "Number of aCompCor components per tissue in 'fixed' mode.",
     'acompcor_variance': "Variance to explain in 'adaptive' mode.",
     'acompcor_max': "Cap on the number of aCompCor components per tissue ('adaptive' and 'parallel' modes).",
+    'acompcor_gm_distance': "aCompCor WM/ventricle voxels kept at least this many functional voxels from grey matter (default 2; relaxed when < 10 voxels; None = masks as given). 'fMRIPrep_style' only.",
+    'acompcor_exclude_censored': "aCompCor PCA on the uncensored volumes only (default True). 'fMRIPrep_style' only.",
     'doBALSAspace': 'Human, chimpanzee and macaque: also bring the subject to the BALSA template space (S1200, CY29, MY19), resample its surfaces to fs_LR, and for the macaque build the BALSA atlas in native space.',
     'extra_erode': 'Number of voxels by which the edge of the functional brain mask is eroded, removing dark edge voxels of the mean image; 0 disables it.',
     'list_to_keep': "Only these (subject, session) pairs are processed, e.g. [('01', '1')]. Empty list = all.",
