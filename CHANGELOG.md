@@ -1,5 +1,11 @@
 # Changelog
 
+## fMRI: relative erosion of the atlas regions (steps 10 and 11), December 2026
+
+- Step 10 eroded every region by 2 voxels as soon as one voxel was left (`erode_atlas_labels(max_iter=2, min_voxels=1)`): at the functional resolution the cortex (1-3 voxels thick) was reduced to a skeleton of a few voxels and the matrices fell to r ~ 0 in every species (macaque BenHamed run: 1647 voxels left for 60 regions, mean r 0.009 against 0.080 with the regions whole). Step 11 eroded the seed by 1 voxel whenever more than 10 voxels were left (marmoset / rodent retrosplenial seed: 12-30 % of its voxels kept).
+- New rule, both steps (`modalities/fMRI/roi_erosion.py`, launcher parameter `roi_erosion`, default 0.5): each region is eroded by the largest number of voxels (<= 2) that keeps at least 50 % of it and at least 10 voxels, else it is kept whole. `roi_erosion=None`: no erosion. `erod_seed=False` still keeps the seeds whole. Voxels kept per region in the diary and in `*_filtered_eroded.json`.
+- **Results change: steps 10-11 (then 13-14) and every analysis of `Paper/` reading the matrices or the seed maps must be run again.**
+
 ## fMRI: head-motion censoring at the scale of each species, December 2026 (PR #124)
 
 - Framewise displacement is the FD of Power et al. (2012) (L1 norm of the 6 changes, rotations as arcs on a sphere of radius r), with r = 50 mm for a human (fMRIPrep) scaled by the linear size of the brain, r = 50 mm × (M / M_human)^(1/3), M from a table of adult brain masses (`modalities/fMRI/fd_censor.py`, `SPECIES_BRAIN_MASS`). The threshold scales with r: `fd_level` `'strict'` / `'medium'` / `'loose'` (default) = 0.2 / 0.3 / 0.5 mm in a human (macaque 0.077 / 0.116 / 0.193 mm). `fd_threshold` (mm) and `fd_brain_volume_cm3` override the rule. Floor: 0.1 voxel.

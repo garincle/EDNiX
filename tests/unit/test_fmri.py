@@ -4,7 +4,7 @@ import nibabel as nib
 import ants
 
 from modalities.fMRI._7_post_TTT import _apply_normalisation
-from modalities.fMRI._10_Correl_matrix import erode_atlas_labels
+from modalities.fMRI.roi_erosion import erode_labels, resolve as resolve_roi_erosion
 from modalities.fMRI.transfo_for_func import apply_motion_correction_and_transforms
 
 
@@ -25,11 +25,33 @@ def test_psc_uses_the_pre_regression_mean(tmp_path):
     assert np.all(out[..., keep == 0] == 0)
 
 
-def test_erosion_really_erodes_two_voxels():
+def test_erosion_relative_rule_on_a_cube():
+    # 10^3 cube: 2 iterations keep 6^3 = 216 (22 %), 1 iteration keeps 8^3 = 512 (51 %) >= 50 %
     a = np.zeros((20, 20, 20))
     a[2:12, 2:12, 2:12] = 1
-    out, report = erode_atlas_labels(a, 2)
-    assert report[1] == 2 and (out == 1).sum() == 6 ** 3
+    out, report = erode_labels(a, 0.5)
+    assert report[1]['iterations'] == 1 and (out == 1).sum() == 8 ** 3
+    out, report = erode_labels(a, 0.2)
+    assert report[1]['iterations'] == 2 and (out == 1).sum() == 6 ** 3
+
+
+def test_erosion_keeps_thin_cortex_whole():
+    # 3-voxel-thick sheet: one iteration keeps 1/3 of it, below 50 %: the region stays whole
+    a = np.zeros((30, 30, 10))
+    a[2:28, 2:28, 3:6] = 7
+    out, report = erode_labels(a, 0.5)
+    assert report[7]['iterations'] == 0 and (out == 7).sum() == (a == 7).sum()
+
+
+def test_erosion_min_voxels_and_none():
+    a = np.zeros((12, 12, 12))
+    a[2:6, 2:6, 2:6] = 3            # 64 voxels; 1 iteration keeps 8 (< 10 voxels): kept whole even at 5 %
+    a[6:11, 6:11, 6:11] = 4
+    out, report = erode_labels(a, 0.05)
+    assert report[3]['iterations'] == 0 and (out == 3).sum() == 64
+    out, report = erode_labels(a, None)
+    assert np.array_equal(out, a) and all(r['iterations'] == 0 for r in report.values())
+    assert resolve_roi_erosion('none') is None and resolve_roi_erosion(0) is None and resolve_roi_erosion(0.5) == 0.5
 
 
 def test_one_shot_resampling_recovers_motion(tmp_path):
