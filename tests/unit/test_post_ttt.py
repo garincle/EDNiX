@@ -308,15 +308,18 @@ def test_sba_seed_by_region_name(tmp_path):
     code = lut / 'atlas' / 'Primate' / 'Macaque' / 'label_code'
     code.mkdir()
     (code / 'EDNIxCSC_label.txt').write_text('BA_26_29_30\n162 1 2 3 0\nThalamus\n57 4 5 6 0\nPutamen\n164 7 8 9 0\n'
-                                             'PMC\n33 1 1 1 0\n')
+                                             'Posteromedial_cortex_(PMC)\n33 1 1 1 0\nPrefrontal_cortex_(PFC)\n21 1 1 1 0\n'
+                                             'Orbitofrontal_cortex_(oFC)\n22 1 1 1 0\n')
     (code / 'EDNIxCSCLR_label.txt').write_text('L_BA_26_29_30\n162 1 2 3 0\nR_BA_26_29_30\n1162 1 2 3 0\n')
     out = atlas4func.setup(str(tmp_path), 'Macaque', 'EDNiX', [['EDNIxCSC'], [2]], 'all',
                            [['EDNIxCSCLR', 3], ['EDNIxCSC', 3], ['EDNIxCSC', 2]],
-                           [[162, 1162], [162], ['PMC', 'Thalamus', 'Pulvinar_absent']], '')
+                           [[162, 1162], [162], ['PFC', 'PMC', 'Thalamus', 'Pulvinar_absent']], '')
     panda = out[-1]
     assert panda[0]['label'].tolist() == [162, 1162]
     assert panda[1]['label'].tolist() == [162]
-    assert sorted(panda[2][['region', 'label']].values.tolist()) == [['PMC', 33], ['Thalamus', 57]]
+    assert sorted(panda[2]['label'].tolist()) == [21, 33, 57]          # PFC, PMC, Thalamus; not oFC
+    assert atlas4func.seed_name_matches('Prefrontal_cortex_(PFC)', 'Prefrontal_cortex')
+    assert not atlas4func.seed_name_matches('Orbitofrontal_cortex_(oFC)', 'FC')
     with pytest.raises(ValueError):
         atlas4func.setup(str(tmp_path), 'Macaque', 'EDNiX', [['EDNIxCSC'], [2]], 'all',
                          [['EDNIxCSC', 2]], [['Pulvinar_typo']], '')

@@ -6,6 +6,16 @@ opj = os.path.join
 from Tools.atlas_labels import parse_label_file, get_atlas_label_path, find_species_path
 
 
+def seed_name_matches(region, name):
+    """
+    True when the region of a label file is the seed `name`: same name, or `name` is its abbreviation in
+    brackets or its name before the brackets ('PFC' and 'Prefrontal_cortex' both match
+    'Prefrontal_cortex_(PFC)'). Case ignored. In a left/right atlas the abbreviation matches both hemispheres.
+    """
+    r, n = str(region).lower(), str(name).lower()
+    return r == n or r.endswith('_(' + n + ')') or r.startswith(n + '_(')
+
+
 def setup(MAIN_PATH, species, reference, selected_atlases_matrix, wanted_level,
           selected_atlases, default_labels, template_dir):
     Lut_dir = opj(MAIN_PATH, "Atlases_library")
@@ -109,9 +119,10 @@ def setup(MAIN_PATH, species, reference, selected_atlases_matrix, wanted_level,
         # whose ID is then read from the label file of the species.
         ids = [lab for lab in label_list if not isinstance(lab, str)]
         names = [lab for lab in label_list if isinstance(lab, str)]
-        subset = panda_df[panda_df['label'].isin(ids) | panda_df['region'].isin(names)].copy()
+        by_name = panda_df['region'].map(lambda r: any(seed_name_matches(r, n) for n in names))
+        subset = panda_df[panda_df['label'].isin(ids) | by_name].copy()
         missing = ([i for i in ids if i not in set(subset['label'])] +
-                   [n for n in names if n not in set(subset['region'])])
+                   [n for n in names if not any(seed_name_matches(r, n) for r in subset['region'])])
         if missing and not subset.empty:
             print(f"WARNING: seed label(s) {missing} not in atlas '{panda_atlas}' of {species}: no seed map for them.")
         if subset.empty:

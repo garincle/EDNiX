@@ -93,7 +93,7 @@ _0_Pipeline_launcher.preprocess_fmri(
                     band='0.01', blur=blur, do_not_correct_signal = False, extract_WM=True, extract_Vc = True, extract_GS = False,
                     use_erode_WM_func_masks = True, use_erode_V_func_masks=True, normalize='Skip',
                     selected_atlases_matrix='all', wanted_level_matrix='all', matrix_fit=['correlation', 'partial correlation'],
-                    selected_atlases_SBA=[['EDNIxCSC', 3], ['EDNIxCSC', 2]], panda_files_SBA=[[162], ['PMC', 'Thalamus']],  # 162 = bilateral RSC (Paper seed); PMC, Thalamus: level 3/
+                    selected_atlases_SBA=[['EDNIxCSC', 3], ['EDNIxCSC', 2]], panda_files_SBA=[[162], ['PFC', 'PMC', 'Thalamus']],  # 162 = bilateral RSC (Paper seed); PFC, PMC, Thalamus: level 3/
                     SBAspace=['atlas'], erod_seed=True, smoothSBA=smoothSBA,
                     intra_thresh=0.240, delta_thresh=0.1,
                     oversample_map=False, use_cortical_mask_func=False, n_cut=10, threshold_val=10)
