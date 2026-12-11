@@ -110,6 +110,10 @@ def setup(MAIN_PATH, species, reference, selected_atlases_matrix, wanted_level,
         ids = [lab for lab in label_list if not isinstance(lab, str)]
         names = [lab for lab in label_list if isinstance(lab, str)]
         subset = panda_df[panda_df['label'].isin(ids) | panda_df['region'].isin(names)].copy()
+        missing = ([i for i in ids if i not in set(subset['label'])] +
+                   [n for n in names if n not in set(subset['region'])])
+        if missing and not subset.empty:
+            print(f"WARNING: seed label(s) {missing} not in atlas '{panda_atlas}' of {species}: no seed map for them.")
         if subset.empty:
             raise ValueError(
                 f"None of the labels {label_list} were found in atlas '{panda_atlas}'"
