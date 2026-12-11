@@ -526,8 +526,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
         Normalization method or 'Skip'.
     selected_atlases_matrix, wanted_level_matrix : str, optional
         Atlas selection for matrix-based analyses ('all', 'default', etc.).
-    selected_atlases_SBA, panda_files_SBA : str, optional
-        Atlas and file settings for seed-based analyses.
+    selected_atlases_SBA, panda_files_SBA : str or list, optional
+        Seeds of step 11: selected_atlases_SBA = [[atlas, sub-brick], ...] (sub-brick 0-3 = atlas level 1-4)
+        and panda_files_SBA = [[label, ...], ...], one list per atlas entry. A label is an ID of the label
+        file (162 = BA_26_29_30 retrosplenial) or a region name of that file ('Thalamus', level 3 = sub-brick 2).
     SBAspace : list, optional
         Space(s) for SBA outputs ('func', 'anat', 'atlas').
     erod_seed : bool, optional

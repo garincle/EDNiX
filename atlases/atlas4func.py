@@ -105,11 +105,14 @@ def setup(MAIN_PATH, species, reference, selected_atlases_matrix, wanted_level,
                 columns={'region_name': 'region', 'label_id': 'label'}
             )
 
-        # Get the labels for this configuration
-        subset = panda_df[panda_df['label'].isin(label_list)].copy()
+        # Get the labels for this configuration: label IDs, or region names of the label file (e.g. 'Thalamus'),
+        # whose ID is then read from the label file of the species.
+        ids = [lab for lab in label_list if not isinstance(lab, str)]
+        names = [lab for lab in label_list if isinstance(lab, str)]
+        subset = panda_df[panda_df['label'].isin(ids) | panda_df['region'].isin(names)].copy()
         if subset.empty:
             raise ValueError(
-                f"None of the label IDs {label_list} were found in atlas '{panda_atlas}'"
+                f"None of the labels {label_list} were found in atlas '{panda_atlas}'"
             )
 
         # Create DataFrame for this configuration
