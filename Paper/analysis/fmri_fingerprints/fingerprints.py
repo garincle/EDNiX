@@ -1712,7 +1712,8 @@ def plot_f8b_by_state(d, tests, out_png, value_col="pearson_r", title=None, pape
     own violin, joined by a bracket with the stars of the within-animal test
     (n, effect and exact p in the .txt).
     paper=True (6c): print size (183 mm), no title, no n or p on the figure
-    (they are in the .txt), brackets and stars only."""
+    (they are in the .txt); above each state of a mixed dataset, its runs among the
+    runs kept by the selection (k / n kept), no bracket (Clément 2026-12-11)."""
     labels = sorted(d["label"].unique())
     # species colours, as on every other panel (two datasets of a species share it;
     # the x labels name the dataset)
@@ -1769,7 +1770,18 @@ def plot_f8b_by_state(d, tests, out_png, value_col="pearson_r", title=None, pape
                 for q in (25, 50, 75):
                     ax.hlines(np.percentile(vals, q), xi + dx - w / 3, xi + dx + w / 3,
                               color="black", lw=lw_q[0] if q == 50 else lw_q[1], zorder=4)
-            if mixed:
+            if mixed and paper:
+                # Clément 2026-12-11: no 'ns' bracket on the paper figure; above each state, the runs of that
+                # state among the runs kept by the selection ('6/10' awake, '4/10' anaesthetised); the
+                # within-animal test stays in the .txt
+                kept_all = (g["is_kept"].fillna(False).astype(bool) if "is_kept" in g
+                            else pd.Series(False, index=g.index))
+                n_kept = int(kept_all.sum())
+                top = float(np.nanmax(g[value_col].values))
+                for sc_, dx in ((AWAKE, -0.2), (ANESTH, 0.2)):
+                    k = int(kept_all[g["state_class"] == sc_].sum())
+                    ax.text(xi + dx, top + 0.05 * span, f"{k}/{n_kept}", ha="center", va="bottom", fontsize=5.5)
+            elif mixed:
                 t = tests[lab]
                 top = float(np.nanmax(g[value_col].values))
                 y = top + 0.05 * span
