@@ -1,5 +1,11 @@
 # Changelog
 
+## Paper: Supp. Fig. 15, values used / not used by the run selection, December 2026
+
+- New section `supp15` (`fig4_maps/analyses.value_halves`, `fig4_maps/paper_panels.supp15_figure`): the profile values are split into A, those the selection score uses (the `INVARIANCE_VALUE` most invariant across species), and B, the others. For each half, on the all-runs 3D maps as Fig. 4: species fingerprints and common profile, dataset x dataset similarity of the LOSO residuals, K_mult (exact P over the 7! species permutations), r same / different species, sibling hits; against 1000 random partitions of the same values into halves of the same sizes (A - B vs the random differences, two-sided). Selected runs in the tables only. The invariance is computed across species, so A is the least species-specific half by construction (said in the legend, `Supp_Fig_15_legend.txt`).
+- Supplementary figures 15-17 become 16-18 (sections, folders, claims registry labels, validation).
+- `run_final.py --root-suffix S --paper-name N`: figures of the selection `<root>_final<XX>_S` into a new paper folder; an existing folder is refused.
+
 ## fMRI: aCompCor masks away from grey matter, PCA on uncensored volumes, December 2026
 
 - The aCompCor white-matter and ventricle masks were eroded by one *anatomical* voxel, then resampled to the functional grid: at the functional resolution 56-89 % of their voxels touch grey matter (awake macaque 1.25 mm, dog, marmoset), and in the macaque the components removed neuronal signal (V1 homotopic r 0.74 with motion regressors only, 0.12 after step 7).

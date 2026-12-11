@@ -18,7 +18,7 @@ Figure 6 -- Multimodal, multi-species imaging approaches to build an intersectio
  g  (right of f) multimodal fingerprint of each species (radar): volume, positive coupling to the retrosplenial seed
     and FDG, each z-scored across the regions within each subject, mean +- SEM. PANEL_D = 'summary': heatmap + forest
     plot instead, full width.
- Supplementary Figure 17 (draw_supp_pair_differences, Clément 2026-12-02): the difference map of f for every pair of
+ Supplementary Figure 18 (draw_supp_pair_differences, Clément 2026-12-02): the difference map of f for every pair of
     FDG datasets (each human vs each macaque dataset, and the two datasets of each species), same scale as f.
  Retired (section fdg_pairs, runnable by name; draw_supp_pairs): Pearson r between the regional profiles of pairs of
     subjects by class (same subject eyes open / closed, within a dataset, between the human datasets, human vs macaque).
@@ -27,10 +27,10 @@ counter-clockwise from the top as the sunburst, lobe colours of Figure 1 on the 
 
 Data, units and level conventions: multimodal_profiles.py, pet_datasets.py. Colours: species colour of the article
 (paper_style.py); the datasets of a species differ by marker (paper_style.dataset_marker) and, for the bars, by hatching.
-  figure6_stats()        every table and test (paper_stats.figure6, paper_stats.supp17)
+  figure6_stats()        every table and test (paper_stats.figure6, paper_stats.supp18)
   draw_figure6()         surface renders + the figure + its legend (paper_figures.figure6)
-  pair_differences()     difference + test of every pair of FDG datasets (paper_stats.supp17)
-  draw_supp_pair_differences()  Supplementary Figure 17 (paper_figures.supp17)
+  pair_differences()     difference + test of every pair of FDG datasets (paper_stats.supp18)
+  draw_supp_pair_differences()  Supplementary Figure 18 (paper_figures.supp18)
   draw_supp_pairs()      retired pair-similarity figure (paper_figures.fdg_pairs)
 A second macaque dataset is added by one line in PET_DATASETS: c, d, e and f follow (with one macaque, d is left out).
 """
@@ -127,8 +127,8 @@ DIFF_RANGE = 0.2                            # +/- colour range of the difference
 SURF_DIR = 'surfaces_figure6_jet'           # sub-folder of each group-mean result (renders of _shifted_map)
 DIFF_DIR = 'Grp_PET_regional_difference_Human_minus_Macaque'   # in <bids>/Results/ of the first human dataset (new
 #                                           folder with the new sign, 2026-12-02: no render of the old sign is reused)
-PAIR_DIR = 'Grp_PET_regional_difference_{a}_minus_{b}'          # Supp. 17, in <bids>/Results/ of the host dataset
-SUPP15_SIGNIFICANT = False                  # Supp. 17: False = every region painted (descriptive: with n = 2 macaques
+PAIR_DIR = 'Grp_PET_regional_difference_{a}_minus_{b}'          # Supp. 18, in <bids>/Results/ of the host dataset
+SUPP15_SIGNIFICANT = False                  # Supp. 18: False = every region painted (descriptive: with n = 2 macaques
 #                                           (Tremblay) a pair test can hardly reach q < 0.05); True = q < ALPHA only, as f
 F_WIDTH, G_GAP = 64.0, 1.5                  # f surface width (mm; was 52) and gap between the two radars of g (was 3):
 #                                           larger brain, radars closer (Clément 2026-12-02)
@@ -284,7 +284,7 @@ def difference_volume(mean_result, diff, sp, out_dir):
     return path
 
 
-_MEANS = {}                                     # group-mean results of this run, shared by Figure 6 and Supp. 17
+_MEANS = {}                                     # group-mean results of this run, shared by Figure 6 and Supp. 18
 
 
 def _group_means():
@@ -427,7 +427,7 @@ def regional_differences(pet):
     return {'species': d}
 
 
-# ═════════════════════════════════════════════════════════════════════════════════ Supplementary Figure 17
+# ═════════════════════════════════════════════════════════════════════════════════ Supplementary Figure 18
 def pair_list():
     """Every pair of FDG datasets as (a, b, host species), difference a - b painted on the surface of the host species:
     each human dataset minus each macaque dataset (sign of f), then, within each species, the second dataset of
@@ -440,7 +440,7 @@ def pair_list():
 
 
 def pair_differences(pet):
-    """Supp. 17: regional difference of the group means a - b of every pair of pair_list and the region-wise test of a
+    """Supp. 18: regional difference of the group means a - b of every pair of pair_list and the region-wise test of a
     vs b (TEST, N_PERM; BH-FDR across the regions, within the pair). Rows: pair, a, b, host, region, difference
     (= mean a - mean b), hedges_g, p, q_fdr, n_a, n_b."""
     w = pet['w']
@@ -482,7 +482,7 @@ def pair_pngs(pairs, drng):
 
 
 def build_supp_pair_differences(pairs, pngs, drng):
-    """Supp. 17 layout (183 mm): rows = human datasets x columns = macaque datasets (human - macaque, as f), then one
+    """Supp. 18 layout (183 mm): rows = human datasets x columns = macaque datasets (human - macaque, as f), then one
     row with the pair of each species; title = pair, n and the regions with q < ALPHA; one jet colour bar."""
     hum, mac = human_datasets(), macaque_datasets()
     cross = [[f'{h} - {m}' for m in mac] for h in hum]
@@ -528,7 +528,7 @@ def supp_pair_differences_legend(pairs, drng):
     n_pairs = pairs['pair'].nunique()
     per = '; '.join(f'{ds_name(g.a.iloc[0])} - {ds_name(g.b.iloc[0])}: {int((g.q_fdr < ALPHA).sum())} of {len(g)}'
                     for _, g in pairs.groupby('pair', sort=False))
-    return (f'Supplementary Figure 17 | Regional difference of FDG uptake for every pair of datasets. Difference of the '
+    return (f'Supplementary Figure 18 | Regional difference of FDG uptake for every pair of datasets. Difference of the '
             f'group-mean brain ratio (bratio) between the two datasets of each pair (first - second; {n_pairs} pairs; '
             f'homologous EDNiX regions of level {LEVEL}, sessions as in Figure 6), painted on the atlas and inflated '
             f'surface of the species of the first dataset. Top, each human dataset minus each macaque dataset (sign '
@@ -542,7 +542,7 @@ def supp_pair_differences_legend(pairs, drng):
 
 
 def draw_supp_pair_differences(pairs, pre, drng=None):
-    """Supplementary Figure 17 (<pre>.png/.svg/.pdf, <pre>_legend.txt): difference maps of every pair of datasets."""
+    """Supplementary Figure 18 (<pre>.png/.svg/.pdf, <pre>_legend.txt): difference maps of every pair of datasets."""
     os.makedirs(os.path.dirname(pre), exist_ok=True)
     if drng is None:                                    # the scale of f: DIFF_RANGE, else the largest |difference|
         dmax = DIFF_RANGE or float(np.nanmax(np.abs(pairs['difference'].values)))
@@ -1001,7 +1001,7 @@ def legend_text(pet, prof_c, regions_c, rng, cmc, summ=None, drng=None):
         f'{rng[0]:.2f}-{rng[1]:.2f} (jet; 1st-99th percentile of the maps, saturated beyond), shared by {la} and {lc}. '
         f'{lb}, Reproducibility across human datasets: regional group means of {ds_name(a)} vs {ds_name(b)} (EDNiX level '
         f'{LEVEL}, {len(pet["regions"])} regions; dot colour, lobe of Figure 1; bars, SEM; dashed, identity): '
-        f'{_agree_sentence(pet["agree"].iloc[0])}. Similarity between individual profiles: Supplementary Figure 17. '
+        f'{_agree_sentence(pet["agree"].iloc[0])}. Similarity between individual profiles: Supplementary Figure 18. '
         f'{lc}, Group-mean bratio of the macaque dataset{"s" if len(macs) > 1 else ""} ({mac_txt}) on the macaque '
         f'surface, same scale as {la}. '
         + (f'{ld}, Reproducibility across macaque datasets, as {lb}: {_agree_sentence(pet["agree_mac"].iloc[0])}'

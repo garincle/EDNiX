@@ -454,3 +454,169 @@ def supp14_matrix(ctx, pr, out):
     """Supp. Fig. 14b: similarity of the raw profiles (common profile kept); same colour bar as Figure 4c
     (RdBu_r, -1..1, figure4_panels.MATRIX_VLIM; Clément 2026-12-07)."""
     return _matrix(pr["D"], ctx.c["species_of_label"], out, diverging=True, vlim=f4m.MATRIX_VLIM)
+
+
+# ── Supp. Fig. 15 (Clément 2026-12-11): values used / not used by the selection ─────────
+S15_HALF = {"A": ("values used by the selection score", INK),
+            "B": ("values not used by the selection score", "#7B3294")}
+S15_MEASURES = (("K_raw", "K_mult, profiles"), ("K_resLOSO", "K_mult, residuals"),
+                ("gap_raw", "r same - different\nspecies, profiles"),
+                ("gap_res", "r same - different\nspecies, residuals"),
+                ("r_common", "r with the LOSO\ncommon profile"))
+S15_W, S15_ROW_H, S15_C_H = 183.0, 58.0, 42.0
+S15_CELL, S15_COLS = 23.0, 4
+
+
+def _s15_order(ctx, H):
+    """Values of half H in the spoke order of Fig. 4a (lobes of Figure 1, P80 block then P20 block)."""
+    from Paper.analysis.fmri_fingerprints import fingerprints as ff
+    order = ff._region_order(None, ctx.c["common"])
+    pos = {int(i): k for k, i in enumerate(order)}
+    return np.argsort([pos[int(i)] for i in H], kind="stable")
+
+
+def _s15_radars(fig, ctx, half, x0, y0, W, H, rlim):
+    """Common profile (black, IQR across species grey) + one radar per species: species mean (species colour)
+    over the LOSO common profile of the species (dashed), r between the two in the title."""
+    from Paper.analysis.fig4_maps import stats as fs
+    from Paper.analysis.fmri_fingerprints import fingerprints as ff
+    from Paper.analysis.fmri_fingerprints import figure4_panels as f4
+    ex, idx = half["ex"], half["idx"]
+    o = _s15_order(ctx, idx)
+    names = [half["names"][k] for k in o]
+    regions = names
+    labels = [""] * len(names)
+    excl = [False] * len(names)
+    Y = ex["M"]["raw"]
+    q25, q75 = np.nanpercentile(Y, [25, 75], axis=0)
+    side = S15_CELL * 0.86
+    cells = [("common", None)] + [(s, i) for i, s in enumerate(ctx.sps)]
+    for k, (name, i) in enumerate(cells):
+        r_, j = divmod(k, S15_COLS)
+        ax = fig.add_axes([(x0 + j * S15_CELL + (S15_CELL - side) / 2) / W,
+                           (y0 - (r_ + 1) * S15_CELL * 1.08 + 0.5) / H, side / W, side / H], projection="polar")
+        th = ff._spider_axes(ax, labels, rlim, excl, show_labels=False, regions=regions)
+        ax.set_yticklabels([])
+        if i is None:
+            t, a = ff._close(th, q25[o])
+            _, b = ff._close(th, q75[o])
+            ax.fill_between(t, a, b, color="0.55", alpha=0.35, lw=0, zorder=2)
+            t, c = ff._close(th, ex["Cg"][o])
+            ax.plot(t, c, color="black", lw=0.9, zorder=3)
+            chan = [str(n).rpartition("|")[2].lower() for n in names]
+            ax.scatter(th, ex["Cg"][o], s=4, zorder=4, edgecolors="white", linewidths=0.2,
+                       c=[f4.Q80_COLOR if ch == "q80" else f4.Q20_COLOR if ch == "q20" else "black" for ch in chan])
+            ax.set_title("Common profile", fontsize=5, pad=1.5)
+            continue
+        col = ff._color(name)
+        t, a = ff._close(th, Y[i][o])
+        _, b = ff._close(th, ex["Cs"][name][o])
+        ax.plot(t, b, color="black", ls=(0, (2.5, 1.5)), lw=0.5, zorder=3)
+        ax.fill(t, a, color=col, alpha=0.15, lw=0, zorder=2)
+        ax.plot(t, a, color=col, lw=0.8, zorder=4)
+        r = fs.corr(Y[i], ex["Cs"][name])
+        ax.set_title(f"{name}\nr = {r:.2f}", fontsize=5, color=ff._tcolor(name), pad=1.5)
+
+
+def _s15_compare(axes, v):
+    """c: per measure, random halves of |A| and |B| values (grey violins), A and B observed (markers);
+    P of A - B against the random differences above the pair."""
+    for ax, (k, lab) in zip(axes, S15_MEASURES):
+        for x, tag in ((0, "A"), (1, "B")):
+            null = v["null"][tag][k]
+            _violin(ax, null[np.isfinite(null)], x, False, 0.7)
+            ax.plot([x - 0.32, x + 0.32], [v[tag]["all"][k]] * 2, color=S15_HALF[tag][1], lw=1.4, zorder=5)
+        t = v["table"]
+        p = t[(t.half == "A - B") & (t.measure == k)]["p_vs_random_half"]
+        p = float(p.iloc[0]) if len(p) else np.nan
+        lo, hi = ax.get_ylim()
+        top = max(hi, v["A"]["all"][k], v["B"]["all"][k])
+        y = top + 0.06 * (top - lo)
+        ax.plot([0, 0, 1, 1], [y - 0.02 * (top - lo), y, y, y - 0.02 * (top - lo)], color=INK, lw=0.5)
+        ax.text(0.5, y, ff4._ptxt(p), ha="center", va="bottom", fontsize=FS - 0.5)
+        ax.set_ylim(lo, y + 0.16 * (top - lo))
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["A", "B"])
+        for tl, tag in zip(ax.get_xticklabels(), ("A", "B")):
+            tl.set_color(S15_HALF[tag][1])
+        ax.set_xlim(-0.6, 1.6)
+        ax.set_title(lab, fontsize=FS, pad=2)
+
+
+def supp15_legend(ctx, v):
+    """Legend of Supp. Fig. 15 with the numbers of this run."""
+    t = v["table"].set_index(["half", "pool", "measure"])
+    cfg = ctx.c.get("cfg", {})
+
+    def g(h, m, col="value"):
+        return t.loc[(h, "all runs", m), col]
+    nA, nB = len(v["A"]["idx"]), len(v["B"]["idx"])
+    return (
+        f"Supplementary Figure 15 | Species signature in the profile values used and not used by the run selection. "
+        f"The selection scores every run on the {nA} of {nA + nB} profile values (P80 / P20 of the homologous "
+        f"regions) that are the most invariant across species ({cfg.get('INVARIANCE_MODE', 'top_fraction')} = "
+        f"{cfg.get('INVARIANCE_VALUE', '?')}; invariance = 1 - median absolute deviation of the species medians). "
+        f"a, values used by the selection (A, n = {nA}); b, values not used (B, n = {nB}). Left: common profile "
+        f"(median of the species, grey: interquartile range across species) and the mean profile of every species "
+        f"(species colour) over its leave-one-species-out (LOSO) common profile (dashed), r between the two; "
+        f"profiles of the all-runs group maps (as Fig. 4), z-scored within the half; spokes in the order of Fig. 4a. "
+        f"Right: dataset x dataset r of the residuals after regression on the LOSO common profile (scale as Fig. 4c). "
+        f"c, multivariate K (Adams 2014) of the species means (profiles, residuals), r same species - r different "
+        f"species and mean r with the LOSO common profile, for A and B (bars) and for 1000 random partitions of the "
+        f"same values into halves of {nA} and {nB} values (grey violins); P above the pair: A - B against the random "
+        f"differences (two-sided). K: A {g('A', 'K_raw'):.2f} (exact P over the 7! species permutations "
+        f"{g('A', 'K_raw', 'p_species'):.3f}), B {g('B', 'K_raw'):.2f} (P {g('B', 'K_raw', 'p_species'):.3f}); "
+        f"residual gap A {g('A', 'gap_res'):.2f}, B {g('B', 'gap_res'):.2f} (A - B P "
+        f"{g('A - B', 'gap_res', 'p_vs_random_half'):.3f}). The invariance is computed across species on the same "
+        f"runs, so A is by construction the half on which the species agree most; the test is whether the species "
+        f"signature removed from the score is kept in B, not whether A carries less of it.")
+
+
+def supp15_figure(ctx, v, out, width_mm=S15_W):
+    """Supp. Fig. 15 (one figure, 183 mm): a values used by the selection score (A), b values not used (B): species
+    fingerprints + common profile (left, radars on the values of the half, spokes in the order of Fig. 4a) and
+    dataset x dataset similarity of the residuals (right, scale -1..1 as Fig. 4c / Supp. 14b); c K_mult, same /
+    different species gap and r with the common profile of A and B vs random halves of the same sizes."""
+    from Paper.analysis.fmri_fingerprints import fingerprints as ff
+    from Paper.analysis.fmri_fingerprints import figure4_panels as f4
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    W = width_mm
+    H = 2 * S15_ROW_H + S15_C_H + 4.0
+    allv = np.concatenate([np.r_[v[t]["ex"]["M"]["raw"].ravel(), v[t]["ex"]["Cg"]] for t in ("A", "B")]
+                          + [np.concatenate(list(v[t]["ex"]["Cs"].values())) for t in ("A", "B")])
+    allv = allv[np.isfinite(allv)]
+    rlim = (min(allv.min(), 0) - 0.3, allv.max() + 0.3)
+    side = 46.0
+    xm = W - 8.5 - side                                        # matrix left edge (colour bar + label on the right)
+    with ff._print_size():
+        fig = plt.figure(figsize=(W * MM, H * MM))
+        for b, (tag, letter) in enumerate((("A", "a"), ("B", "b"))):
+            half = v[tag]
+            ytop = H - 2.0 - b * S15_ROW_H
+            name, col = S15_HALF[tag]
+            fig.text(5.0 / W, ytop / H, f"{tag}: {name} (n = {len(half['idx'])} of "
+                     f"{len(half['idx']) + len(v['B' if tag == 'A' else 'A']['idx'])}; mean invariance "
+                     f"{np.nanmean(v['inv'][half['idx']]):.2f})", fontsize=FS + 0.3, color=col, va="top",
+                     fontweight="bold")
+            _s15_radars(fig, ctx, half, 2.0, ytop - 3.0, W, H, rlim)
+            ax = fig.add_axes([xm / W, (ytop - 4.0 - side) / H, side / W, side / H])
+            cax = fig.add_axes([(xm + side + 1.5) / W, (ytop - 4.0 - side) / H, 1.4 / W, side / H])
+            f4._matrix_r(ax, cax, half["D_res"], ctx.c["species_of_label"], diverging=True, frame=True,
+                         top_labels=False, vlim=f4m.MATRIX_VLIM)
+            _letter(fig, letter, 0.0, ytop + 1.5, W, H)
+        hdl = [Line2D([], [], color="black", lw=0.9, label="common profile (median of the species)"),
+               Patch(facecolor="0.55", alpha=0.35, lw=0, label="IQR across species"),
+               Line2D([], [], color="black", lw=0.5, ls=(0, (2.5, 1.5)), label="LOSO common profile"),
+               Line2D([], [], color="0.4", lw=0.8, label="species mean (species colour)")]
+        fig.legend(handles=hdl, loc="center", ncol=4, fontsize=FS - 0.3, frameon=False,
+                   bbox_to_anchor=(0.5, (S15_C_H + 2.5) / H), handlelength=1.8, columnspacing=1.5,
+                   borderaxespad=0.0)
+        n = len(S15_MEASURES)
+        x0, gap, y0 = 12.0, 9.0, 7.0
+        w = (W - x0 - 2.0 - (n - 1) * gap) / n
+        axes = [fig.add_axes([(x0 + i * (w + gap)) / W, y0 / H, w / W, (S15_C_H - 15.0) / H]) for i in range(n)]
+        _s15_compare(axes, v)
+        axes[0].set_ylabel("Value (bar) vs random halves")
+        _letter(fig, "c", 0.0, S15_C_H, W, H)
+        return ff4._save(fig, out)

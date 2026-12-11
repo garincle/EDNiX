@@ -229,14 +229,14 @@ def compare(old_root, new_paper):
                                                "c_"}.get(n, "b_") + n),
               opj(fig, "Paper", n + ".png"))
     # Supp 13
-    table("Supp 15b run r by state", P("Supp_Fig_15"), "b_run_r_by_state",
+    table("Supp 16b run r by state", P("Supp_Fig_16"), "b_run_r_by_state",
           opj(gm, "run_r_to_selection_criterion_by_state.xlsx"))
-    lines("Supp 15b statistics", T("Supp_Fig_15"), opj(fig, "Fig6", "6c_arousal_state_F8b.txt"),
+    lines("Supp 16b statistics", T("Supp_Fig_16"), opj(fig, "Fig6", "6c_arousal_state_F8b.txt"),
           ("Mouse", "Marmoset", "Rat", "Dog", "Macaque", "Human", "Mouselemur", "POOLED"),
           after="b  ")
-    panel("Supp 15a panel", N("Supp_Fig_15", "a_F3_score_distributions"),
+    panel("Supp 16a panel", N("Supp_Fig_16", "a_F3_score_distributions"),
           opj(fig, "Paper", "F3_score_distributions.png"))
-    panel("Supp 15b panel", N("Supp_Fig_15", "b_6c_arousal_state_F8b"),
+    panel("Supp 16b panel", N("Supp_Fig_16", "b_6c_arousal_state_F8b"),
           opj(fig, "Fig6", "6c_arousal_state_F8b.png"))
     # Supp 12
     table("Supp 14 sibling ranks", P("Supp_Fig_14"), "sibling_ranks", fp, "sibling_ranks")
@@ -251,15 +251,15 @@ def compare(old_root, new_paper):
     panel("Supp 13 panel", N("Supp_Fig_13", "F20_variability_levels"),
           opj(fig, "Paper", "F20_variability_levels.png"))
     # Supp 14
-    table("Supp 16a run r to kept map", P("Supp_Fig_16"), "a_run_r_to_kept_map",
+    table("Supp 17a run r to kept map", P("Supp_Fig_17"), "a_run_r_to_kept_map",
           opj(gm, "run_distance_to_reference.xlsx"))
-    table("Supp 16b QC correlations", P("Supp_Fig_16"), "b_qc_correlation_per_dataset",
+    table("Supp 17b QC correlations", P("Supp_Fig_17"), "b_qc_correlation_per_dataset",
           opj(gm, "qc_vs_distance_correlation_per_bids.xlsx"))
-    table("Supp 16b QC meta-analysis", P("Supp_Fig_16"), "b_qc_meta_analysis",
+    table("Supp 17b QC meta-analysis", P("Supp_Fig_17"), "b_qc_meta_analysis",
           opj(gm, "qc_vs_distance_meta_analysis.xlsx"))
-    panel("Supp 16a panel", N("Supp_Fig_16", "a_F9_run_distance_sd"),
+    panel("Supp 17a panel", N("Supp_Fig_17", "a_F9_run_distance_sd"),
           opj(fig, "Paper", "F9_run_distance_sd.png"))
-    panel("Supp 16b panel", N("Supp_Fig_16", "b_F10_qc_vs_distance"),
+    panel("Supp 17b panel", N("Supp_Fig_17", "b_F10_qc_vs_distance"),
           opj(fig, "Paper", "F10_qc_vs_distance.png"))
     return out
 
@@ -293,7 +293,7 @@ def main(old_repo, synthetic_root, work):
     c = context.prepare(context.load_state(root_new, settings=settings))
     c.update(pst.fmri_group(c))
     inp._cache["fmri"] = c
-    sections = ("figure4", "figure5", "supp12", "supp15", "supp14", "supp13", "supp16")
+    sections = ("figure4", "figure5", "supp12", "supp16", "supp14", "supp13", "supp17")
     res = pst.run(sections, inp, paper_dir=paper)
     pfg.run(res, inp, paper_dir=paper)
     checks = compare(root_old, paper)

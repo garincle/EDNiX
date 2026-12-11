@@ -865,7 +865,7 @@ def fig6b_fingerprint_grid(out, fingerprints, sol, common, region_mask, divergen
 # ---- 6c arousal state -------------------------------------------------------
 
 def f8b_state_stats(dist_df_b, bids_configs, n_perm=10000):
-    """Statistics of F8b / 6c (Supplementary Figure 15b): arousal state of every run,
+    """Statistics of F8b / 6c (Supplementary Figure 16b): arousal state of every run,
     within-animal test per dataset holding both states, pooled test, result lines.
     Returns (d, tests, pooled, lines)."""
     d = ff.annotate_states(dist_df_b, bids_configs)

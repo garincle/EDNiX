@@ -41,21 +41,25 @@ lines), and returns them with what paper_figures.py needs to draw the figure.
   supp14    proximity of the datasets       sibling rank of every dataset, raw similarity
                                             (all-runs 3D maps); K with the datasets as tips in
                                             the tables only
-  supp15    scores and arousal state        selection scores; r with the criterion by state;
+  supp15    values used / not used by the   per half (A: values of the selection score, the INVARIANCE_VALUE
+            selection (Clément 2026-12-11)     most invariant across species; B: the others): species
+                                               fingerprints, dataset similarity, K_mult (exact P), same /
+                                               between species gap; vs random partitions of the values
+  supp16    scores and arousal state        selection scores; r with the criterion by state;
                                             units kept per state
-  supp16    run dispersion and QC           SD of r with the kept map; QC meta-analysis
-  supp17    FDG difference, every pair of   difference of the group means a - b and region-wise test
+  supp17    run dispersion and QC           SD of r with the kept map; QC meta-analysis
+  supp18    FDG difference, every pair of   difference of the group means a - b and region-wise test
             datasets (Clément 2026-12-02)      (BH-FDR within pair): each human - each macaque, and the
                                                two datasets of each species
   (retired 2026-11-29, not in SECTIONS, runnable by name:)
   fdg_pairs FDG profile similarity          pairs of subjects by class, label-permutation test
-            (former supp15, renamed 2026-12-02 when supp15, now supp17, became the pair differences)
+            (former supp15, renamed 2026-12-02 when supp15, now supp18, became the pair differences)
   state_maps awake vs anaesthetised         per state (datasets with both): n runs / animals,
                                             r between state profiles, animal-pair r (descriptive)
   stable1   acquisition parameters          per dataset: n, field, scanner, TR, TE, flip, voxel,
                                             volumes, duration, arousal state; implausible TRs flagged
 
-fMRI statistics (figure4, figure5, supp11-supp16) read only the saved run selection
+fMRI statistics (figure4, figure5, supp11-supp17) read only the saved run selection
 (Statistics/Group_fMRI/run_selection, <FMRI_SELECTION_ROOT>/07_state), with the settings
 of fmri_fingerprints/settings.py: the functions and the settings are those of the former
 Fig5 pipeline (sensitivity_analysis/fmri_selection/exploration_pipeline.py), so every
@@ -84,12 +88,15 @@ FIG4_AMP_DRAWS = 1000
 FIG4_HELDOUT_SPLITS = 50
 FIG4_HELDOUT_DRAWS = 200
 FIG4_PROFILES = "all"
+# Supp. Fig. 15 (Clément 2026-12-11): random partitions of the profile values into halves of the sizes of the
+# values used / not used by the selection
+SUPP15_RANDOM_HALVES = 1000
 
 # Order of the supplementary figures (Clément 2026-12-07): head-motion censoring right after the functional QC
 # (supp7, was supp16); FreeSurfer = Supp. 8 (standalone script); supp11 = NEW seed maps of all runs.
 SECTIONS = ("figure1", "figure2", "figure3", "figure4", "figure5", "figure6", "supp1", "supp2",
             "supp3", "supp4", "supp5", "supp6", "supp7", "supp9", "supp10", "supp11", "supp12", "supp13",
-            "supp14", "supp15", "supp16", "supp17", "stable1")
+            "supp14", "supp15", "supp16", "supp17", "supp18", "stable1")
 # Removed from the paper on 2026-11-29 (Clément); still runnable by name: run(("fdg_pairs",))
 RETIRED = ("fdg_pairs", "state_maps")
 FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
@@ -98,7 +105,7 @@ FOLDER = dict(figure1="Figure_1", figure2="Figure_2", figure3="Figure_3",
               supp5="Supp_Fig_05",
               supp6="Supp_Fig_06", supp7="Supp_Fig_07", supp9="Supp_Fig_09", supp10="Supp_Fig_10",
               supp11="Supp_Fig_11", supp12="Supp_Fig_12", supp13="Supp_Fig_13", supp14="Supp_Fig_14",
-              supp15="Supp_Fig_15", supp16="Supp_Fig_16", supp17="Supp_Fig_17",
+              supp15="Supp_Fig_15", supp16="Supp_Fig_16", supp17="Supp_Fig_17", supp18="Supp_Fig_18",
               state_maps="Supp_Fig_awake_anaesthetised_retired",
               fdg_pairs="Supp_Fig_FDG_pair_similarity_retired",
               stable1="Supp_Table_01")
@@ -193,6 +200,14 @@ class Inputs:
                         am=fa4.amplitude(ctx, FIG4_AMP_DRAWS),
                         ho=fa4.heldout_split(ctx, FIG4_HELDOUT_SPLITS, FIG4_HELDOUT_DRAWS))
         return self._get("fig4", load)
+
+    def value_halves(self):
+        """Supp. Fig. 15: Fig. 4 measures on the profile values used / not used by the selection."""
+        def load():
+            from Paper.analysis.fig4_maps import analyses as fa4
+            f = self.fig4()
+            return fa4.value_halves(f["ctx"], f["ph"], SUPP15_RANDOM_HALVES)
+        return self._get("value_halves", load)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -534,7 +549,7 @@ def supp11(inp):
     return dict(tables=dict(datasets=t), lines=lines, draw=r["draw"])
 
 
-def supp15(inp):
+def supp16(inp):
     """a  selection score of every unit, per dataset (F3)
        b  r of every run with its dataset's final-round selection criterion, by arousal
           state; within-animal sign-flip test (F8b / 6c)
@@ -673,6 +688,20 @@ def supp14(inp):
                 lines=lines, draw=dict(sibling=sib))
 
 
+def supp15(inp):
+    """Values used (A) / not used (B) by the selection score (fig4_maps.analyses.value_halves): per half, the
+    species fingerprints and common profile, dataset x dataset similarity, K_mult and the same / between species
+    gap of the all-runs 3D maps (as Fig. 4), against random partitions of the values into halves of the same
+    sizes. The invariance is computed across species, so A is less species-specific by construction."""
+    v = inp.value_halves()
+    lines = list(v["lines"])
+    tables = dict(summary=v["table"], values=v["values"], fingerprints=v["fingerprints"])
+    for tag in ("A", "B"):
+        tables[f"{tag}_raw_similarity_matrix"] = _labelled(1 - v[tag]["D"])
+        tables[f"{tag}_residual_similarity_matrix"] = _labelled(1 - v[tag]["D_res"])
+    return dict(tables=tables, lines=lines, draw=dict(halves=v))
+
+
 def supp13(inp):
     """a  inter-run / inter-session / inter-animal similarity, selected runs vs random
           subsets of the same size (F20)"""
@@ -695,7 +724,7 @@ def supp13(inp):
                 draw=dict(vt=vt, vdraws=vdraws))
 
 
-def supp16(inp):
+def supp17(inp):
     """a  SD across runs of r with the dataset's kept group map (F9)
        b  external QC vs that r: per-dataset correlations, meta-analysis (F10)"""
     from Paper.analysis.fmri_fingerprints import profile_stats as fa
@@ -738,7 +767,7 @@ def supp16(inp):
     return dict(tables=tables, lines=lines, draw=draw)
 
 
-def supp17(inp):
+def supp18(inp):
     """Regional FDG difference between every pair of datasets (Clément 2026-12-02): each human dataset minus each
     macaque dataset (sign of Figure 6f) and the two datasets of each species; difference of the group means and
     region-wise test of a vs b (multimodal_figure.TEST, BH-FDR across regions within the pair)."""

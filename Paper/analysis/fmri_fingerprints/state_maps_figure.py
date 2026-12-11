@@ -16,7 +16,7 @@ One row per dataset (Mouse, Marmoset_Hori):
 
 Descriptive by design: state is nested in sessions (and, in Mouse, in the subject label)
 and the pools are small (the final-round selection keeps 10 runs per dataset), so no
-awake - anaesthetised test is drawn here; the within-animal tests are Supp. 15.
+awake - anaesthetised test is drawn here; the within-animal tests are Supp. 16.
 
 Pure functions (no file reading except the PNG renders), so the figure can be drawn on
 synthetic inputs (Paper/tests/test_state_maps_figure.py, preview script).

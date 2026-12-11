@@ -656,3 +656,134 @@ def heldout_split(ctx, n_splits=50, n_draws=200):
     # per dataset: the n_draws random draws (each averaged over the splits), columns rel, conv -- violins of Fig. 4e
     out["random_draws"] = {ctx.labels[d]: rnd_m[:, j, :].copy() for j, d in enumerate(sets)}
     return out
+
+
+# ── Supp. Fig. 15 (Clément 2026-12-11): values used / not used by the selection ─────────
+HALF_MEASURES = ("K_raw", "K_resLOSO", "r_same_raw", "r_between_raw", "gap_raw", "r_same_res",
+                 "r_between_res", "gap_res", "sibling_raw", "sibling_res", "r_common")
+
+
+def selection_value_split(c):
+    """Profile values (P80/P20 of every common region, analysis space) used by the selection score
+    (A: the INVARIANCE_VALUE most invariant across species) and not used (B). The invariance is the
+    selection's own (consensus.compute_region_invariance: 1 - MAD across the SPECIES medians of the all-runs
+    profiles, rescaled over the values), carried over by name to the analysis space (selection.py). Values
+    without an invariance score (not in the selection space) belong to neither half.
+    Returns (A, B, invariance): index arrays into c['common'] and the invariance of every value."""
+    n = len(c["common"])
+    inv = np.asarray(c.get("invariance") if c.get("invariance") is not None else np.full(n, np.nan), float)
+    mask = c.get("region_mask")
+    if mask is None or len(mask) != n or len(inv) != n:
+        raise RuntimeError(f"no selection mask aligned to the {n} common values (region_mask / invariance)")
+    mask = np.asarray(mask, bool)
+    cand = np.isfinite(inv)
+    A, B = np.flatnonzero(mask & cand), np.flatnonzero(~mask & cand)
+    if len(A) < 3 or len(B) < 3:
+        raise RuntimeError(f"{len(A)} selected / {len(B)} non-selected values: at least 3 of each are needed "
+                           f"(INVARIANCE_VALUE = 1 selects every value)")
+    return A, B, inv
+
+
+def _half(ctx, P, H, commons=None, with_p=False):
+    """Measures of the dataset profiles P {d: z profile} restricted to the values H (re-z-scored over H, so that
+    both halves weigh the same): K_mult of the species means (raw, LOSO residual; exact P over the 7! species
+    permutations when with_p), r same species / between species and their gap (raw, residual), sibling hits,
+    r_common = mean r of every dataset with the LOSO common profile of its species (how much of the half is
+    shared). commons = (Cg, Cs) on H; None = computed from P (the all-runs maps)."""
+    sp, sps, T = ctx.sp_of_ds, ctx.sps, ctx.T
+    Q = {d: fs.z(np.asarray(P[d], float)[H]) for d in P}
+    Cg, Cs = commons if commons is not None else fs.commons(Q, sp, sps)
+    M = fs.species_profiles(Q, sp, sps, Cg, Cs)
+    kw = dict(with_p=with_p, keep_null=with_p)
+    kr, kl = T.kmult(M["raw"], **kw), T.kmult(M["resLOSO"], **kw)
+    idt = fs.identifiability(Q, sp, sps, Cs)
+    m = {k: float(idt[k]) for k in fs.IDENT_SCALARS}
+    m.update(K_raw=float(kr[0]), K_resLOSO=float(kl[0]),
+             r_common=float(np.nanmean([fs.corr(Q[d], Cs[sp[d]]) for d in Q])))
+    extra = dict(Q=Q, Cg=Cg, Cs=Cs, M=M, n_sibling=idt["n_sibling"])
+    if with_p:
+        extra.update(K_raw=kr, K_resLOSO=kl)
+    return m, extra
+
+
+def _p2(null, obs):
+    """Two-sided P of obs in null: 2 x the smaller tail, (1 + #) / (n + 1), capped at 1."""
+    return float(min(1.0, 2 * min(fs.p_high(null, obs), fs.p_low(null, obs))))
+
+
+def value_halves(ctx, ph, n_random=1000):
+    """Supp. Fig. 15: is the species identity carried by the values the selection does NOT use?
+    A = values used by the selection score, B = the others (selection_value_split). For each half, on the
+    all-runs 3D-map profiles (as Fig. 4; selected runs in the tables only, with the commons of the all runs):
+    species fingerprints and common profile, dataset x dataset similarity (raw, LOSO residual), K_mult with its
+    exact P, same / between species gap, sibling hits.
+    Null: n_random random partitions of the same candidate values into |A| / |B| values (P80 and P20 of a
+    region drawn independently, as the invariance mask): P of A and of B against halves of their own size, and
+    of A - B against the random differences (two-sided). By construction A holds the values on which the
+    species agree most (the mask is computed across species), so A < B on species measures is expected; the
+    test is whether B carries more than a random half, not whether A carries less."""
+    from Paper.analysis.fmri_fingerprints import fingerprints as ff
+    L, c, sp = ctx.log, ctx.c, ctx.sp_of_ds
+    start = len(L.lines)
+    A, B, inv = selection_value_split(c)
+    cand = np.r_[A, B]
+    common = np.asarray(c["common"], dtype=object)
+    cfg = c.get("cfg", {})
+    L(f"\n== Supp. 15: values used (A) / not used (B) by the selection ({cfg.get('INVARIANCE_MODE', '?')} = "
+      f"{cfg.get('INVARIANCE_VALUE', '?')}): |A| = {len(A)}, |B| = {len(B)} of {len(common)} values "
+      f"({len(common) - len(cand)} without invariance); mean invariance A {np.nanmean(inv[A]):.2f}, "
+      f"B {np.nanmean(inv[B]):.2f}; {n_random} random partitions")
+    halves, rows = {}, []
+    for tag, H in (("A", A), ("B", B)):
+        m, ex = _half(ctx, ph["P_all"], H, with_p=True)
+        ms, _ = _half(ctx, ph["P_sel"], H, commons=(ex["Cg"], ex["Cs"]))
+        labelled = {ctx.labels[d]: ex["Q"][d] for d in ctx.sets}
+        order = ff.order_labels(labelled, c["species_of_label"], c["divergence"])
+        res = {ctx.labels[d]: fs.resid(ex["Q"][d], ex["Cs"][sp[d]]) for d in ctx.sets}
+        halves[tag] = dict(idx=H, all=m, selected=ms, ex=ex, D=ff.distance_matrix(labelled, order),
+                           D_res=ff.distance_matrix(res, order), names=list(common[H]))
+    rng = np.random.default_rng(SEED + 61)
+    nA = len(A)
+    null = {"A": [], "B": []}
+    t0 = time.time()
+    for i in range(n_random):
+        p = rng.permutation(cand)
+        null["A"].append(_half(ctx, ph["P_all"], np.sort(p[:nA]))[0])
+        null["B"].append(_half(ctx, ph["P_all"], np.sort(p[nA:]))[0])
+    null = {t: {k: np.array([x[k] for x in v]) for k in HALF_MEASURES} for t, v in null.items()}
+    L(f"  {n_random} random partitions in {time.time() - t0:.0f} s")
+    L(f"  {'measure':<15}{'A (P)':>18}{'B (P)':>18}{'random |A| [5-95]':>24}{'P A':>8}{'P B':>8}"
+      f"{'A - B':>9}{'P A-B':>8}")
+    for k in HALF_MEASURES:
+        a, b = halves["A"]["all"][k], halves["B"]["all"][k]
+        na, nb = null["A"][k], null["B"][k]
+        nd = na - nb
+        pa, pb, pd_ = _p2(na, a), _p2(nb, b), _p2(nd, a - b)
+        psA = halves["A"]["ex"][k][1] if k in ("K_raw", "K_resLOSO") else np.nan
+        psB = halves["B"]["ex"][k][1] if k in ("K_raw", "K_resLOSO") else np.nan
+        L(f"  {k:<15}{a:>+9.3f}" + (f" ({psA:.4f})" if psA == psA else " " * 9) + f"{b:>+9.3f}"
+          + (f" ({psB:.4f})" if psB == psB else " " * 9)
+          + f"{np.median(na):>+10.3f} [{np.percentile(na, 5):+.3f}, {np.percentile(na, 95):+.3f}]"
+          f"{pa:>8.3f}{pb:>8.3f}{a - b:>+9.3f}{pd_:>8.3f}")
+        for tag, v, ps_, nn, p in (("A", a, psA, na, pa), ("B", b, psB, nb, pb)):
+            rows.append(dict(half=tag, pool="all runs", measure=k, value=v, p_species=ps_,
+                             random_median=float(np.median(nn)), random_p5=float(np.percentile(nn, 5)),
+                             random_p95=float(np.percentile(nn, 95)), p_vs_random_half=p))
+            rows.append(dict(half=tag, pool="selected", measure=k,
+                             value=halves[tag]["selected"][k]))
+        rows.append(dict(half="A - B", pool="all runs", measure=k, value=a - b,
+                         random_median=float(np.median(nd)), random_p5=float(np.percentile(nd, 5)),
+                         random_p95=float(np.percentile(nd, 95)), p_vs_random_half=pd_))
+    vals = pd.DataFrame(dict(value=common, invariance=inv,
+                             half=np.where(np.isin(np.arange(len(common)), A), "A used by the selection",
+                                           np.where(np.isin(np.arange(len(common)), B), "B not used",
+                                                    "no invariance score"))))
+    fp = []
+    for tag in ("A", "B"):
+        ex = halves[tag]["ex"]
+        for j, name in enumerate(halves[tag]["names"]):
+            fp.append(dict(half=tag, value=name, common=ex["Cg"][j],
+                           **{s: ex["M"]["raw"][i, j] for i, s in enumerate(ctx.sps)}))
+    return dict(A=halves["A"], B=halves["B"], null=null, inv=inv, n_random=n_random,
+                table=pd.DataFrame(rows), values=vals, fingerprints=pd.DataFrame(fp),
+                lines=[ln.lstrip("\n") for ln in L.lines[start:]])
