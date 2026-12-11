@@ -52,14 +52,16 @@ Outputs: `/scratch2/EDNiX/results/EDNiX_Figures/Paper/<Figure>/` (`paper_data.PA
 | Supp. 12 | a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5) | `fmri_fingerprints/supp_panels.py` |
 | Supp. 13 | selection vs variability levels (F20): inter-run / inter-session / inter-animal r, selected vs random subsets | `fmri_fingerprints/` |
 | Supp. 14 | a proximity rows (F16b), b raw similarity matrix (same colour bar as Fig. 4c) | `fmri_fingerprints/supp_panels.py`, `fig4_maps/paper_panels.py` |
-| Supp. 15 | a selection scores (F3), b r with the criterion by arousal state (6c), c kept units per state | `fmri_fingerprints/` |
-| Supp. 16 | a SD of run r with the kept map (F9), b QC vs that r (F10, random-effects meta-analysis) | `fmri_fingerprints/supp_panels.py` |
-| Supp. 17 | FDG difference map of every pair of datasets (each human − each macaque, Castrillon − Merida, Garin − Tremblay), region-wise test per pair | `library/multimodal_figure.py` (`pair_differences`, `draw_supp_pair_differences`) |
+| Supp. 15 | species signature in the profile values used (A, the `INVARIANCE_VALUE` most invariant across species) and not used (B) by the selection score: a/b species fingerprints + common profile and residual similarity of each half, c K_mult, same / different species gap and r with the common profile of A and B vs random partitions of the values (all-runs 3D maps, as Fig. 4) | `fig4_maps/analyses.py` (`value_halves`), `fig4_maps/paper_panels.py` (`supp15_figure`) |
+| Supp. 16 | a selection scores (F3), b r with the criterion by arousal state (6c), c kept units per state | `fmri_fingerprints/` |
+| Supp. 17 | a SD of run r with the kept map (F9), b QC vs that r (F10, random-effects meta-analysis) | `fmri_fingerprints/supp_panels.py` |
+| Supp. 18 | FDG difference map of every pair of datasets (each human − each macaque, Castrillon − Merida, Garin − Tremblay), region-wise test per pair | `library/multimodal_figure.py` (`pair_differences`, `draw_supp_pair_differences`) |
 | (retired) | similarity of the regional FDG profiles between pairs of subjects: section `fdg_pairs`, runnable by name | `library/multimodal_figure.py` |
 | (retired) | awake vs anaesthetised inside the datasets holding both states (former Supp. 16): section `state_maps`, runnable by name, maps from `Paper/run_selection/state_group_maps.py` | `fmri_fingerprints/state_maps_figure.py` |
 | Supp. Table 1 | acquisition parameters per dataset (BIDS sidecars + NIfTI headers; a fMRI, b anatomy of every paper dataset, c FDG-PET; scanner names shortened, multi-site datasets summarised per manufacturer) | `library/acquisition_table.py` |
 
 Numbering of 2026-12-07 (Clément): head-motion censoring moved right after the functional QC (old Supp. 16 -> 7), FreeSurfer 7 -> 8, old 8-9 -> 9-10, NEW Supp. 11 = seed maps of all runs, old 10 -> 12, old 11-15 -> 13-17. Before: V5 manuscript order (2026-12-02: Supp. 15 = FDG pair differences, Supp. 16 = head-motion censoring).
+Numbering of 2026-12-11 (Clément): NEW Supp. 15 = values used / not used by the selection, right after the Fig. 4 supplements; old 15-17 -> 16-18.
 The section names of `run_paper.py` are the figure numbers (`supp9` -> `Supp_Fig_09/`); the
 authoritative list is `paper_stats.SECTIONS` / `FOLDER` and the docstring of `paper_figures.py`.
 

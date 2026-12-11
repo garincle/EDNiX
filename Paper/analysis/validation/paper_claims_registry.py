@@ -107,7 +107,7 @@ PETD = A + 'library/pet_datasets.py'
 CFG_SEL = 'Paper/run_selection/config_ednix.py'
 F4 = 'Figure_4/Figure_4_stats.xlsx'
 S11 = 'Supp_Fig_13/Supp_Fig_13_stats.xlsx'
-S13 = 'Supp_Fig_15/Supp_Fig_15_stats.xlsx'
+S13 = 'Supp_Fig_16/Supp_Fig_16_stats.xlsx'
 F6 = 'Figure_6/Figure_6_stats.xlsx'
 
 
@@ -405,11 +405,11 @@ CLAIMS = [
     dict(id='F4.d.pvs', figure='Fig. 4d', what='species gap, selected vs random P',
          prefix='comparable to that of random runs (median ', k=1,
          source=_share_random_ge_selected(F4, 'd_species_signal', 'gap'), producer=(SEL, 'species_signal', 'p_vs_random=float(')),
-    # Supp. Fig. 15c: units kept per state
-    dict(id='S13c.marmoset.awake', figure='Supp. Fig. 15c', what='Marmoset_Hori: units kept awake',
+    # Supp. Fig. 16c: units kept per state
+    dict(id='S13c.marmoset.awake', figure='Supp. Fig. 16c', what='Marmoset_Hori: units kept awake',
          prefix='(marmoset: ', source=dict(file=S13, sheet='c_kept_by_state', column='kept_awake',
                                            where=dict(label='Marmoset_Hori')), producer=(PSTATS, '_kept_by_state', 'kept_awake=ka')),
-    dict(id='S13c.marmoset.anaesth', figure='Supp. Fig. 15c', what='Marmoset_Hori: units kept anaesthetised',
+    dict(id='S13c.marmoset.anaesth', figure='Supp. Fig. 16c', what='Marmoset_Hori: units kept anaesthetised',
          prefix='(marmoset: ', k=1, source=dict(file=S13, sheet='c_kept_by_state', column='kept_anaesthetised',
                                                 where=dict(label='Marmoset_Hori')), producer=(PSTATS, '_kept_by_state', 'kept_anaesthetised=kn')),
     # Fig. 4e: phylogenetic gradient

@@ -1,9 +1,16 @@
 """Night run of the paper for one INVARIANCE_VALUE: run selection, then EVERY figure
-(Fig. 1-6, Supp. Fig. 1-17 except 8, Supp. Table 1) on that selection.
+(Fig. 1-6, Supp. Fig. 1-18 except 8, Supp. Table 1) on that selection.
 
     python Paper/run_selection/run_final.py 0.8          # select -> paper
     python Paper/run_selection/run_final.py 0.8 paper    # figures only (selection exists)
     steps: select | paper | all (default)
+
+    # figures only, on an existing selection of another tag, into a NEW paper folder (2026-12-11):
+    python Paper/run_selection/run_final.py 0.5 paper --root-suffix acompcor \
+        --paper-name Paper_final50_acompcor_20261211_supp15
+  --root-suffix S   selection root <OUTPUT_ROOT>_final<XX>_S (the roots of rerun_func_motion_then_paper.py --tag S)
+  --paper-name N    paper folder <FIGURES_ROOT>/N instead of Paper_final<XX>; refused if it already exists
+                    (an earlier paper run is never overwritten)
 
   select  run selection (main + common-target control) into NEW roots
               <OUTPUT_ROOT of config_ednix>_final<XX>[_control_common_target]
@@ -27,18 +34,19 @@ from Paper.run_selection import config_ednix as cfg  # noqa: E402
 BASE_ROOT = cfg.SELECTION_CONFIG["OUTPUT_ROOT"]
 
 
-def configure(inv):
-    """Point the selection and the paper at the root of this invariance value."""
+def configure(inv, root_suffix=None, paper_name=None):
+    """Point the selection and the paper at the root of this invariance value (root_suffix: root of another tag,
+    paper_name: other paper folder name)."""
     if not 0 < inv <= 1:
         raise SystemExit(f"INVARIANCE_VALUE must be in (0, 1], got {inv}")
     tag = f"final{int(round(100 * inv))}"
-    root = f"{BASE_ROOT}_{tag}"
+    root = f"{BASE_ROOT}_{tag}" + (f"_{root_suffix}" if root_suffix else "")
     cfg.SELECTION_CONFIG.update(INVARIANCE_VALUE=inv, OUTPUT_ROOT=root)
     cfg.CONTROL_SELECTION_CONFIG.update(INVARIANCE_VALUE=inv,
                                         OUTPUT_ROOT=root + "_control_common_target")
     from Paper.analysis import paper_data as pdat
     pdat.FMRI_SELECTION_ROOT = root
-    paper_dir = os.path.join(pdat.FIGURES_ROOT, f"Paper_{tag}")
+    paper_dir = os.path.join(pdat.FIGURES_ROOT, paper_name or f"Paper_{tag}")
     pdat.PAPER_DIR = paper_dir
     return tag, root, paper_dir
 
@@ -67,8 +75,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("invariance", type=float)
     ap.add_argument("step", nargs="?", default="all", choices=("select", "paper", "all"))
+    ap.add_argument("--root-suffix", default=None, help="selection root <OUTPUT_ROOT>_final<XX>_<suffix>")
+    ap.add_argument("--paper-name", default=None, help="paper folder name under FIGURES_ROOT (must not exist)")
     a = ap.parse_args(argv)
-    tag, root, paper_dir = configure(a.invariance)
+    tag, root, paper_dir = configure(a.invariance, a.root_suffix, a.paper_name)
+    if a.paper_name and a.step in ("paper", "all") and os.path.exists(paper_dir):
+        raise SystemExit(f"{paper_dir} already exists: choose another --paper-name (nothing is overwritten)")
     print(f"INVARIANCE_VALUE = {a.invariance}; selection {root}; paper {paper_dir}; "
           f"step {a.step}", flush=True)
     steps = (("select", lambda: select(root)), ("paper", lambda: paper(root, paper_dir)))

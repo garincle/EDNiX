@@ -14,7 +14,7 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
            harmonisation (fig4_maps/paper_panels.py; a: fmri_fingerprints/figure4_panels.py)
   figure5  seed maps, selected vs excluded runs (5a)
   figure6  multimodal profile, Human / Macaque (former Figure XX) library/multimodal_figure.py
-  supp17   FDG difference, every pair of datasets          library/multimodal_figure.py
+  supp18   FDG difference, every pair of datasets          library/multimodal_figure.py
   fdg_pairs (retired) FDG profile similarity between subjects  library/multimodal_figure.py
   supp1-3  pipeline schematics (anat, fMRI, FDG-PET + CT)  library/schematic_*.py
   supp4    acquisition parameters (<= 4, all datasets)    library/acquisition_table.py
@@ -26,8 +26,10 @@ Nature widths: 89 / 120 / 183 mm; text 5-7 pt; PDF with TrueType fonts, PNG 600 
   supp12    a convergence (F1e), b consensus by dataset (F1c), c region invariance (F5)
   supp13    selection vs variability levels (F20)
   supp14   a proximity rows (F16b), b raw similarity
-  supp15    a selection scores (F3), b r with the criterion by arousal state (6c)
-  supp16   a SD of run r with the kept map (F9), b QC vs that r (F10)
+  supp15   values used / not used by the selection: fingerprints, residual similarity, K vs random halves
+           (fig4_maps/paper_panels.supp15_figure)
+  supp16    a selection scores (F3), b r with the criterion by arousal state (6c)
+  supp17   a SD of run r with the kept map (F9), b QC vs that r (F10)
   state_maps (retired) awake vs anaesthetised: state maps, fingerprints, profile similarity
            (fmri_fingerprints/state_maps_figure.py; maps: Paper/run_selection/state_group_maps.py)
   stable1  Supplementary Table 1, acquisition parameters (library/acquisition_table.py)
@@ -218,16 +220,16 @@ def supp11(res, inp, paper_dir=None):
     return base
 
 
-def supp15(res, inp, paper_dir=None):
+def supp16(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
     c, d = inp.fmri(), res["draw"]
-    pa, pb = (_panel("supp15", n, paper_dir) for n in
+    pa, pb = (_panel("supp16", n, paper_dir) for n in
               ("a_F3_score_distributions", "b_6c_arousal_state_F8b"))
     _try("S8a", fsp.f3_score_distributions, c["sel"]["rankings"], c["selections"], pa)
     if not d["d"].empty:
         _try("S8b", ff.plot_f8b_by_state, d["d"], d["tests"], pb + ".png", paper=True)
-    base = pst.out_base("supp15", paper_dir)
+    base = pst.out_base("supp16", paper_dir)
     ps.compose_images([_png(pa), _png(pb)], base, layout=[[0], [1]])
     return base
 
@@ -246,6 +248,21 @@ def supp14(res, inp, paper_dir=None):
     return base
 
 
+def supp15(res, inp, paper_dir=None):
+    """Values used (A) / not used (B) by the selection score: fingerprints, residual similarity, K and gaps vs
+    random halves (fig4_maps/paper_panels.supp15_figure, one figure with its letters) + legend text."""
+    from Paper.analysis.fig4_maps import paper_panels as pp4
+    v, ctx = res["draw"]["halves"], inp.fig4()["ctx"]
+    base = pst.out_base("supp15", paper_dir)
+    p = _panel("supp15", "abc_value_halves", paper_dir)
+    if not _try("S15", pp4.supp15_figure, ctx, v, p):
+        return None
+    ps.compose_images([_png(p)], base, letters=" ")
+    with open(base + "_legend.txt", "w", encoding="utf-8") as fh:
+        fh.write(pp4.supp15_legend(ctx, v) + "\n")
+    return base
+
+
 def supp13(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
     c, d = inp.fmri(), res["draw"]
@@ -257,23 +274,23 @@ def supp13(res, inp, paper_dir=None):
     return base
 
 
-def supp16(res, inp, paper_dir=None):
+def supp17(res, inp, paper_dir=None):
     from Paper.analysis.fmri_fingerprints import supp_panels as fsp
     c, d = inp.fmri(), res["draw"]
-    pa, pb = (_panel("supp16", n, paper_dir) for n in
+    pa, pb = (_panel("supp17", n, paper_dir) for n in
               ("a_F9_run_distance_sd", "b_F10_qc_vs_distance"))
     if d.get("dist") is not None and not d["dist"].empty:
         _try("S11a", fsp.f9_run_distance_sd, d["dist"], pa)
     if d.get("meta") is not None and not d["meta"].empty:
         _try("S11b", fsp.f10_qc_vs_distance, d["meta"], pb, alpha=c["cfg"]["QC_META_ALPHA"])
-    base = pst.out_base("supp16", paper_dir)
+    base = pst.out_base("supp17", paper_dir)
     ps.compose_images([_png(pa), _png(pb)], base, layout=[[0, 1]])
     return base
 
 
-def supp17(res, inp, paper_dir=None):
+def supp18(res, inp, paper_dir=None):
     from Paper.analysis.library import multimodal_figure as mmf
-    return mmf.draw_supp_pair_differences(res["draw"]["pairs"], pst.out_base("supp17", paper_dir))
+    return mmf.draw_supp_pair_differences(res["draw"]["pairs"], pst.out_base("supp18", paper_dir))
 
 
 def fdg_pairs(res, inp, paper_dir=None):
