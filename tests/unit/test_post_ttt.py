@@ -214,6 +214,20 @@ def test_post_treatment_method_string_or_list():
             R(bad)
 
 
+def test_gsr_sensitivity_method():
+    from modalities.fMRI._0_Pipeline_launcher import resolve_post_treatment as R, post_treatment_dirs as D, \
+        step7_method as M
+    assert R(['fMRIPrep_style', 'fmriprep_style_gs'])[0] == ['fMRIPrep_style', 'fMRIPrep_style_GS']
+    # step 7 runs fMRIPrep_style with the global signal, whatever extract_GS says; the others keep extract_GS
+    assert M('fMRIPrep_style_GS', False) == ('fMRIPrep_style', True)
+    assert M('fMRIPrep_style', False) == ('fMRIPrep_style', False)
+    assert M('AFNI', True) == ('AFNI', True)
+    base = ('/s/func/acpc-func/postprocessed_rs', '/s/func/acpc-anat/postprocessed_rs',
+            '/s/func/templates/EDNiX/postprocessed_rs')
+    assert D(1, 'fMRIPrep_style_GS', *base) == tuple(b + '_fMRIPrep_style_GS' for b in base) + \
+        ('Stats_fMRIPrep_style_GS', 'QC_fMRIPrep_style_GS')
+
+
 def test_first_method_keeps_the_usual_folders():
     from modalities.fMRI._0_Pipeline_launcher import post_treatment_dirs as D
     base = ('/s/func/acpc-func/postprocessed_rs', '/s/func/acpc-anat/postprocessed_rs',

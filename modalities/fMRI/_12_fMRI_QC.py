@@ -1016,10 +1016,17 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
         fmri_img_path = opj(dir_prepro_template_postprocessed, 'all_runs_space-template-func_desc-fMRI_Mean_Image_SS.nii.gz')
         atlasfile = ID + '_seg-EDNIxCSC_dseg.nii.gz'
         atlas_filename = opj(dir_prepro_template_labels, atlasfile)
-        atlas_img_4d = ants.image_read(atlas_filename)
-        atlas_img = ants.slice_image(atlas_img_4d, axis=3, idx=3)  # idx=3 → 4ème volume
+        # The template labels are written by step 9, which is skipped when every run of the session is left
+        # out by the censoring (run exclusion): the template-space QC is then left empty (NaN), the rest is kept.
+        if ope(atlas_filename):
+            atlas_img_4d = ants.image_read(atlas_filename)
+            atlas_img = ants.slice_image(atlas_img_4d, axis=3, idx=3)  # idx=3 → 4ème volume
+        else:
+            atlas_img = None
+            run_cmd.msg(f'WARNING: {atlas_filename} not found (step 9 not run for this session, e.g. every run '
+                        f'left out by the censoring): no QC in template space.', diary_file, 'WARNING')
 
-        if ope(anat_img_path) and ope(fmri_img_path):
+        if atlas_img is not None and ope(anat_img_path) and ope(fmri_img_path):
             try:
                 # Load images with ANTs
                 anat_img = ants.image_read(anat_img_path)
@@ -1082,7 +1089,7 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
             nl = "WARNING: Missing anat or fMRI image for coverage analysis"
             run_cmd.msg(nl, diary_file, 'WARNING')
 
-        if ope(anat_img_path) and ope(fmri_img_path):
+        if atlas_img is not None and ope(anat_img_path) and ope(fmri_img_path):
             try:
                 # Load images for metrics
                 img1_data = ants.image_read(anat_img_path).numpy()
@@ -1180,7 +1187,8 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
             create_qc_figure(output_results, root_RS, plot_snr_results,
                              fd_jenkinson_array, calc_dvars_array, motion_params,
                              image_metrics, qc_values,
-                             anat_img_path, fmri_img_path,
+                             anat_img_path if atlas_img is not None else None,
+                             fmri_img_path if atlas_img is not None else None,
                              fd_power_array=fd_power_array, fd_info=fd_info)
         except Exception as e:
             nl = f"ERROR creating QC figure: {str(e)}"

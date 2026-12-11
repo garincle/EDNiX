@@ -194,7 +194,18 @@ def resolve_TR(TR, info_RS):
                      "give the TR in seconds in the launcher (for example TR='2.0').")
 
 
-POST_TREATMENT_METHODS = ('fMRIPrep_style', 'Grandjean', 'AFNI', 'None')
+POST_TREATMENT_METHODS = ('fMRIPrep_style', 'fMRIPrep_style_GS', 'Grandjean', 'AFNI', 'None')
+
+
+def step7_method(method, extract_GS):
+    """
+    (method, extract_GS) given to step 7 for one entry of post_treatment_method. 'fMRIPrep_style_GS' is
+    'fMRIPrep_style' with the global signal regressed whatever extract_GS says: listed after 'fMRIPrep_style',
+    it writes the GSR sensitivity analysis in its own suffixed folders without touching the main outputs.
+    """
+    if method == 'fMRIPrep_style_GS':
+        return 'fMRIPrep_style', True
+    return method, extract_GS
 
 
 def resolve_post_treatment(post_treatment_method, do_not_correct_signal=False):
@@ -293,7 +304,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     acompcor_mode='fixed', acompcor_n_fixed=5, acompcor_variance=0.50, acompcor_max=15,
                     acompcor_gm_distance=2.0, acompcor_exclude_censored=True,
                     motion_mask='None', motion_mask_erode=3, motion_method='ants',
-                    fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose',
+                    fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose', fd_censor_prev=False,
                     run_max_censored=0.5, run_min_minutes=5.0,
                     selected_atlases_matrix='all', wanted_level_matrix='all', matrix_fit=['covariance', 'correlation', 'partial correlation'],
                     selected_atlases_SBA='default', panda_files_SBA='default',
@@ -408,6 +419,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                              optional global signal (extract_GS), projected together with the
                              temporal filter (band), the censoring and the smoothing (blur) by
                              3dTproject; regressors saved in *_confounds_fMRIPrep_style.tsv.
+          'fMRIPrep_style_GS' : 'fMRIPrep_style' + global signal regression (GSR), whatever extract_GS
+                             says. Meant as a sensitivity analysis listed after the main method:
+                             ['fMRIPrep_style', 'fMRIPrep_style_GS'] writes the GSR outputs in the
+                             *_fMRIPrep_style_GS folders (Ciric et al. 2017; Murphy & Fox 2017).
           'Grandjean'      : 6 motion parameters + mean white-matter and ventricle signals, regressed
                              with the temporal filter by 3dTproject; the temporal mean is added back
                              unless normalize is set (Grandjean et al. 2020 rodent protocol).
@@ -452,7 +467,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
         Voxels removed from the border of the motion mask (default 3): it must stay inside the brain
         whatever the head does, so use at least the largest head displacement in voxels.
     fd_threshold : 'auto' or float, optional
-        Framewise displacement (FD) above which a volume (and the previous one) is censored, in mm.
+        Framewise displacement (FD) above which a volume is censored (see fd_censor_prev), in mm.
         'auto' (default): human threshold of fd_level, scaled by the linear size of the brain of the
         species, threshold = human threshold * (V / V_human) ** (1/3). A number: this threshold in mm, for
         every subject of the launcher (fd_level is then ignored). See modalities/fMRI/fd_censor.py.
@@ -464,6 +479,11 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
     fd_level : str, optional
         Level of the 'auto' threshold: 'strict' (human 0.2 mm, Power 2014), 'medium' (0.3 mm) or 'loose'
         (default, 0.5 mm, Power 2012 / fMRIPrep). Macaque: 0.077 / 0.116 / 0.193 mm.
+    fd_censor_prev : bool, optional
+        False (default): only the volume that ends a displacement above the threshold is censored. True:
+        the volume before it too (Power et al. 2012), which nearly doubles the censoring of the runs that
+        move and increased the motion-FC correlation across runs (QC-FC) in the awake macaques: kept as a
+        sensitivity analysis. Applied at step 1 (censor files), used from step 7 on.
     run_max_censored : float or None, optional
         A run with more than this fraction of censored volumes (default 0.5) is left out of steps 7-11 and 13
         (denoising, maps, matrices, specificity); its QC (step 12) is still written. None: no limit.
@@ -575,6 +595,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
     post_treatment_methods, post_treatment_msg = resolve_post_treatment(post_treatment_method, do_not_correct_signal)
     if post_treatment_msg:
         run_cmd.printcolor(post_treatment_msg, 'WARNING')
+    if extract_GS and {'fMRIPrep_style', 'fMRIPrep_style_GS'} <= set(post_treatment_methods):
+        run_cmd.printcolor("WARNING: extract_GS=True adds the global signal to 'fMRIPrep_style' too: "
+                           "'fMRIPrep_style' and 'fMRIPrep_style_GS' will give the same outputs. Set extract_GS=False "
+                           "to keep GSR as a sensitivity analysis only.", 'WARNING')
 
     (FS_refs, template_dir, reference, balsa_folder, BALSAname, balsa_brainT1, BASE_atlas_folder, BASE_template, BASE_SS,
     BASE_mask, BASE_Gmask, BASE_WBGmask, BASE_Wmask, BASE_Vmask, CSF, GM, WM, Aseg_ref, list_atlas, path_label_code, all_ID,
@@ -1094,7 +1118,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                                                                     motion_method=motion_method, sing_fsl=sing_fsl,
                                                                     species=species, fd_threshold=fd_threshold,
                                                                     fd_brain_volume_cm3=fd_brain_volume_cm3,
-                                                                    fd_level=fd_level)
+                                                                    fd_level=fd_level, fd_censor_prev=fd_censor_prev)
 
                     if 2 in Skip_step:
                         nl = 'skip step ' + str(2)
@@ -1205,9 +1229,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                             run_cmd.msg(nl, diary_file, 'OKGREEN')
 
                         else:
+                            method7, extract_GS7 = step7_method(method, extract_GS)
                             _7_post_TTT.signal_regression(dir_prepro_orig_process, dir_RS_ICA_native, dir_prepro_orig_masks, dir_prepro_raw_process,
-                                                          nb_run, RS, blur_mm, TR_val, ICA_cleaning, extract_WM, normalize, ID, method,
-                                                          False, band, extract_Vc, extract_GS, pp_orig, dir_prepro_raw_matrices, overwrite, sing_afni, sing_fsl, diary_file,
+                                                          nb_run, RS, blur_mm, TR_val, ICA_cleaning, extract_WM, normalize, ID, method7,
+                                                          False, band, extract_Vc, extract_GS7, pp_orig, dir_prepro_raw_matrices, overwrite, sing_afni, sing_fsl, diary_file,
                                                           acompcor_mode=acompcor_mode, acompcor_n_fixed=acompcor_n_fixed,
                                                           acompcor_variance=acompcor_variance, acompcor_max=acompcor_max,
                                                           acompcor_gm_distance=acompcor_gm_distance,

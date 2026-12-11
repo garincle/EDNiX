@@ -93,3 +93,28 @@ def test_header_scale_ratio_flags_x10():
     r_x10 = fd_censor.header_scale_ratio(3 * 1090.0 * 1000, 'Bat')         # same head, header x10
     assert r_ok < fd_censor.HEADER_SCALE_WARN < r_x10
     assert fd_censor.header_scale_ratio(1e5, 'Tarsier') is None
+
+
+def test_censor_vector_default_only_the_volume_after_the_displacement():
+    fd = np.array([0.0, 0.5, 0.0, 0.0, 0.6])        # 6 volumes; jumps into volumes 2 and 5
+    assert fd_censor.FD_CENSOR_PREV_DEFAULT is False
+    assert fd_censor.censor_vector(fd, 0.2).tolist() == [1, 1, 0, 1, 1, 0]
+    assert fd_censor.censor_vector(fd, 0.2, censor_prev=True).tolist() == [1, 0, 0, 1, 0, 0]
+    assert fd_censor.censor_vector(np.zeros(4), 0.2).tolist() == [1] * 5
+
+
+def test_step1_censor_files_follow_censor_prev(tmp_path):
+    from modalities.fMRI import _1_fMRI_preTTT_in_fMRIspace as S1
+    import inspect
+    fd = np.array([0.0, 0.5, 0.0, 0.0, 0.6])
+    c1d, ctxt = str(tmp_path / 'c.1D'), str(tmp_path / 'c.txt')
+    censor, n = S1._write_censor_files(fd, 0.2, 6, c1d, ctxt)
+    assert n == 2 and np.loadtxt(c1d).astype(int).tolist() == [1, 1, 0, 1, 1, 0]
+    assert open(ctxt).read().strip() == '0:2,5'
+    _, n_prev = S1._write_censor_files(fd, 0.2, 6, c1d, ctxt, censor_prev=True)
+    assert n_prev == 4
+    with pytest.raises(ValueError):
+        S1._write_censor_files(fd, 0.2, 7, c1d, ctxt)
+    assert inspect.signature(S1.preprocess_data).parameters['fd_censor_prev'].default is False
+    from modalities.fMRI import _0_Pipeline_launcher as L
+    assert inspect.signature(L.preprocess_fmri).parameters['fd_censor_prev'].default is False

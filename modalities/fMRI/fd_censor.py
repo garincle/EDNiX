@@ -16,6 +16,14 @@ norm of Power, i.e. compared to the 0.5 mm of fMRIPrep it was more lenient; (2) 
 sphere of volume V (65.9 mm for a human instead of 50); (3) the threshold was scaled by
 (r / 65.9) ** 0.5 and clipped to [0.10, 0.50] mm, 1.5 times more lenient in a macaque than in a human.
 
+Censored volumes: by default only the volume that ends a displacement above the threshold (FD_t > threshold
+censors volume t; "LN" in the Dec 2026 tests). censor_prev=True also censors the volume before it (Power et al.
+2012; fMRIPrep's flag for the next volumes is not used). Censoring the previous volume nearly doubles the
+censoring of the runs that move, and the connectivity computed from fewer volumes is noisier in proportion to
+the motion: between-run QC-FC (edges with P < 0.05, Spearman FC vs mean FD; Parkes et al. 2018, NeuroImage
+171:415) went from 13.3 % to 8.0 % in the awake macaques without it, and was unchanged in the dogs (3.2 % vs
+3.6 %). censor_prev=True is kept as a sensitivity analysis.
+
 The only floor left is the precision of the motion estimate, 0.1 voxel (smallest voxel dimension): a
 threshold below it would censor estimation noise.
 
@@ -37,6 +45,7 @@ FD_LEVELS_HUMAN_MM = {
     'loose':  0.5,                    # Power et al. 2012; fMRIPrep default (Esteban et al. 2019, Nat Methods)
 }
 FD_DEFAULT_LEVEL = 'loose'
+FD_CENSOR_PREV_DEFAULT = False       # censor only the volume after the displacement (see the module docstring)
 FD_REF_HUMAN_MM = FD_LEVELS_HUMAN_MM[FD_DEFAULT_LEVEL]
 R_HUMAN_MM = 50.0                     # Power et al. 2012 / fMRIPrep radius for a human head
 FD_FLOOR_VOXEL_FRACTION = 0.1         # precision of the rigid motion estimate (fraction of a voxel)
@@ -128,6 +137,21 @@ def framewise_displacement(motion_params, r_mm):
     trans_mm = np.abs(d[:, :3])
     rot_mm = np.abs(np.deg2rad(d[:, 3:])) * float(r_mm)
     return trans_mm.sum(axis=1) + rot_mm.sum(axis=1)
+
+
+def censor_vector(fd, threshold, censor_prev=FD_CENSOR_PREV_DEFAULT):
+    """
+    AFNI censor vector (1 = keep, 0 = censor), shape (len(fd) + 1,), from the FD between consecutive volumes
+    (shape (N_vols - 1,), as framewise_displacement). FD_t > threshold censors volume t (the one after the
+    displacement); censor_prev=True also censors volume t - 1.
+    """
+    fd = np.asarray(fd, dtype=float)
+    keep = np.ones(fd.size + 1, dtype=int)
+    bad = np.where(fd > float(threshold))[0] + 1   # the derivative shifts the index by 1
+    keep[bad] = 0
+    if censor_prev:
+        keep[bad - 1] = 0
+    return keep
 
 
 def write_fd_files(fd, info, fd_1d, fd_json):
