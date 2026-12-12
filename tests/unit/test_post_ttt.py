@@ -323,3 +323,38 @@ def test_sba_seed_by_region_name(tmp_path):
     with pytest.raises(ValueError):
         atlas4func.setup(str(tmp_path), 'Macaque', 'EDNiX', [['EDNIxCSC'], [2]], 'all',
                          [['EDNIxCSC', 2]], [['Pulvinar_typo']], '')
+
+
+def test_acompcor_prefilter_matches_band(tmp_path):
+    """The aCompCor time series are filtered with the analysis band: no power above lp, unchanged at Nyquist."""
+    import nibabel as nib
+    rng = np.random.default_rng(1)
+    n, tr = 400, 0.7
+    t = np.arange(n) * tr
+    slow = np.sin(2 * np.pi * 0.05 * t)
+    fast = np.sin(2 * np.pi * 0.45 * t)                          # respiration-like, above 0.25 Hz
+    data = (slow[None, None, None, :] + 3 * fast[None, None, None, :]
+            + 0.1 * rng.standard_normal((3, 3, 3, n))).astype(np.float32)
+    mpath = str(tmp_path / 'm.nii.gz')
+    nib.save(nib.Nifti1Image(np.ones((3, 3, 3), np.uint8), np.eye(4)), mpath)
+
+    ts_hp = N._tissue_timeseries(data, mpath, tr, 0.01)
+    ts_bp = N._tissue_timeseries(data, mpath, tr, 0.01, lp_cutoff=0.25)
+    f = np.fft.rfftfreq(n, tr)
+    p_hp = np.abs(np.fft.rfft(ts_hp, axis=0)) ** 2
+    p_bp = np.abs(np.fft.rfft(ts_bp, axis=0)) ** 2
+    above = f > 0.3
+    assert p_bp[above].sum() / p_bp.sum() < 0.01                   # high frequencies removed
+    assert p_hp[above].sum() / p_hp.sum() > 0.5                    # they dominated before
+    # first component now follows the in-band signal
+    comps, _ = N._acompcor(data, mpath, n_components=1, tr_sec=tr, hp_cutoff=0.01, lp_cutoff=0.25)
+    assert abs(np.corrcoef(comps[:, 0], slow)[0, 1]) > 0.9
+
+    # lp at / above Nyquist (TR 2 s, 0.25 Hz): identical to the high-pass only version
+    a = N._tissue_timeseries(data, mpath, 2.0, 0.01)
+    b = N._tissue_timeseries(data, mpath, 2.0, 0.01, lp_cutoff=0.25)
+    np.testing.assert_array_equal(a, b)
+
+    # with censoring: rows of the kept volumes only
+    keep = np.ones(n, bool); keep[::7] = False
+    assert N._tissue_timeseries(data, mpath, tr, 0.01, keep, 0.25).shape == (int(keep.sum()), 27)

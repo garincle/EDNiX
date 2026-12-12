@@ -61,7 +61,23 @@ def _dct_basis(n_trs, tr_sec, hp_cutoff):
                             for k in range(1, n_cos + 1)]) if n_cos else np.zeros((n_trs, 0))
 
 
-def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep=None):
+def _lowpass_dct(ts, tr_sec, lp_cutoff):
+    """
+    Remove the frequencies above lp_cutoff (Hz) from (T, V) time series: orthonormal DCT-II along
+    time, coefficients k with k / (2 T TR) > lp_cutoff set to 0, inverse DCT. Unchanged when
+    lp_cutoff is None or at / above the Nyquist frequency.
+    """
+    if lp_cutoff is None or lp_cutoff >= 1.0 / (2.0 * tr_sec):
+        return ts
+    from scipy.fft import dct, idct
+    n = ts.shape[0]
+    coef = dct(ts, type=2, norm='ortho', axis=0)
+    freq = np.arange(n) / (2.0 * n * tr_sec)
+    coef[freq > lp_cutoff] = 0.0
+    return idct(coef, type=2, norm='ortho', axis=0)
+
+
+def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep=None, lp_cutoff=None):
     """
     Voxel time series of a tissue mask, prepared for CompCor as in fMRIPrep
     (pre_filter='cosine'): high-pass with the cosine basis of the analysis band
@@ -71,6 +87,12 @@ def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep=None):
     the filter is fitted and the standardisation computed on the kept volumes only, and
     only their rows are returned, (n_kept, n_voxels): the volumes that the censoring
     removes from the regression (3dTproject -censor) no longer shape the components.
+
+    lp_cutoff: low-pass cutoff of the analysis band (Hz), or None. The regression keeps only the
+    band, so the components must be chosen on the same band (otherwise, at short TR, they follow
+    the noise above lp that the filter removes anyway). The frequencies above lp are removed
+    first, on all the volumes, with the orthonormal DCT-II (exact, no fit); then the high-pass
+    as above. None (or lp at / above Nyquist): no low-pass, as before.
     """
     mask = np.asarray(nib.load(mask_path).dataobj) > 0
     if mask.shape != data.shape[:3]:
@@ -79,6 +101,7 @@ def _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep=None):
     if ts.shape[1] == 0:
         raise ValueError(f'aCompCor: mask {mask_path} contains no voxels.')
     n_trs = ts.shape[0]
+    ts = _lowpass_dct(ts, tr_sec, lp_cutoff)
     rows = np.ones(n_trs, bool) if keep is None else np.asarray(keep, bool)
     if rows.shape != (n_trs,):
         raise ValueError(f'aCompCor: censor vector of length {rows.size}, expected {n_trs}')
@@ -100,7 +123,7 @@ def _embed(components, keep, n_trs):
     return out
 
 
-def _acompcor(func, mask_path, n_components=3, tr_sec=None, hp_cutoff=0.0, keep=None):
+def _acompcor(func, mask_path, n_components=3, tr_sec=None, hp_cutoff=0.0, keep=None, lp_cutoff=None):
     """
     Anatomical CompCor with a fixed number of components (Behzadi et al. 2007;
     fMRIPrep: Esteban et al. 2019). `func` is a path or a (X, Y, Z, T) array.
@@ -108,14 +131,15 @@ def _acompcor(func, mask_path, n_components=3, tr_sec=None, hp_cutoff=0.0, keep=
     Returns (components (T, n), fraction of variance of each component).
     """
     data = _load_4d(func)
-    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep)
+    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep,
+                            lp_cutoff if tr_sec else None)
     n_comp = min(n_components, ts.shape[1], ts.shape[0] - 1)
     U, S, _ = np.linalg.svd(ts, full_matrices=False)
     return _embed(U[:, :n_comp], keep, data.shape[3]), (S[:n_comp] ** 2) / np.sum(S ** 2)
 
 
 def _acompcor_adaptive(func, mask_path, variance_threshold=0.50, max_components=5,
-                       min_components=1, tr_sec=None, hp_cutoff=0.0, keep=None):
+                       min_components=1, tr_sec=None, hp_cutoff=0.0, keep=None, lp_cutoff=None):
     """
     Adaptive aCompCor (aCompCor50-like): as many components as needed to explain
     `variance_threshold` of the variance in the mask, capped at `max_components`.
@@ -123,7 +147,8 @@ def _acompcor_adaptive(func, mask_path, variance_threshold=0.50, max_components=
     Returns (components (T, n), fraction of variance of each, n).
     """
     data = _load_4d(func)
-    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep)
+    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep,
+                            lp_cutoff if tr_sec else None)
     U, S, _ = np.linalg.svd(ts, full_matrices=False)
     var = (S ** 2) / np.sum(S ** 2)
     n_max = min(ts.shape[0] - 1, ts.shape[1])
@@ -177,7 +202,7 @@ def _n_components_parallel(ts, n_surrogates=20, quantile=0.99, max_voxels=5000, 
 
 
 def _acompcor_parallel(func, mask_path, max_components=15, tr_sec=None, hp_cutoff=0.0,
-                       n_surrogates=20, quantile=0.99, seed=0, keep=None):
+                       n_surrogates=20, quantile=0.99, seed=0, keep=None, lp_cutoff=None):
     """
     aCompCor with the number of components chosen against a null (see _n_components_parallel).
     max_components is a safety cap only; `capped` tells whether it was reached.
@@ -185,7 +210,8 @@ def _acompcor_parallel(func, mask_path, max_components=15, tr_sec=None, hp_cutof
     Returns (components (T, n), fraction of variance of each, n, capped). n may be 0.
     """
     data = _load_4d(func)
-    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep)
+    ts = _tissue_timeseries(data, mask_path, tr_sec or 1.0, hp_cutoff if tr_sec else 0.0, keep,
+                            lp_cutoff if tr_sec else None)
     n, _, _ = _n_components_parallel(ts, n_surrogates, quantile, seed=seed)
     capped = n > max_components
     n = min(n, max_components)
@@ -768,8 +794,9 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                     regressors[f'motion_{name}_deriv_sq'] = motion_deriv[:, k] ** 2
 
                 # ---- aCompCor: WM and CSF separately -----------------------
-                # Voxel time series high-passed with the cosine basis of the band
-                # before the PCA, as in fMRIPrep (pre_filter='cosine').
+                # Voxel time series filtered with the analysis band before the PCA:
+                # low-pass above lp (DCT), then high-pass with the cosine basis, as in
+                # fMRIPrep (pre_filter='cosine') for the high-pass.
                 wm_mask  = opj(dir_prepro_orig_masks, 'Wmask.nii.gz')
                 csf_mask = opj(dir_prepro_orig_masks, 'Vmask.nii.gz')
 
@@ -831,7 +858,8 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                     if acompcor_mode == 'parallel':
                         comps, var_exp, n_used, capped = _acompcor_parallel(
                             data, mask_path, max_components=acompcor_max,
-                            tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc)
+                            tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc,
+                            lp_cutoff=lp_cutoff)
                         run_cmd.msg(
                             f'INFO: aCompCor {tissue_label} (parallel analysis) — {n_used} component(s) above '
                             f'chance' + (f', capped at {acompcor_max}' if capped else ''),
@@ -842,7 +870,8 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                                 data, mask_path,
                                 variance_threshold=acompcor_variance,
                                 max_components=acompcor_max,
-                                tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc)
+                                tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc,
+                            lp_cutoff=lp_cutoff)
                             reached = float(np.cumsum(var_exp)[-1])
                             run_cmd.msg(
                                 f'INFO: aCompCor {tissue_label} (variance criterion) — {n_used} components, '
@@ -859,7 +888,8 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                             comps, var_exp = _acompcor(
                                 data, mask_path,
                                 n_components=acompcor_n_fixed,
-                                tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc)
+                                tr_sec=tr_sec, hp_cutoff=hp_cutoff, keep=keep_acc,
+                            lp_cutoff=lp_cutoff)
                             n_used = comps.shape[1]
                             run_cmd.msg(
                                 f'INFO: aCompCor {tissue_label} (fixed) — {n_used} components, '
@@ -867,7 +897,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                                 diary_file, 'OKGREEN')
                         # diagnostic: how many components stand above chance in this mask
                         n_chance = _n_components_parallel(
-                            _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep_acc))[0]
+                            _tissue_timeseries(data, mask_path, tr_sec, hp_cutoff, keep_acc, lp_cutoff))[0]
                         run_cmd.msg(
                             f'INFO: aCompCor {tissue_label}: parallel analysis finds {n_chance} component(s) above '
                             f'chance ({n_used} used)', diary_file, 'OKCYAN')

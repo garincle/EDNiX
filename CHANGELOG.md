@@ -1,5 +1,9 @@
 # Changelog
 
+## fMRI: aCompCor components chosen on the analysis band, December 2026
+
+- The WM / CSF time series of aCompCor were only high-passed before the PCA, while the regression keeps the band (`'0.01 0.25'` since #147). At TR < 2 s the components followed the noise above 0.25 Hz that the filter removes anyway, and captured less in-band noise (same mechanism as the old pre-filter issue). `_tissue_timeseries` now also removes the frequencies above the low-pass (orthonormal DCT-II on all volumes, `_lowpass_dct`) before the high-pass and the PCA. No change when the low-pass is at or above Nyquist (TR 2 s datasets: identical results). **Results change: step 7 and later for TR < 2 s.**
+
 ## fMRI: one band for all species, Pearson matrices on uncensored volumes, FWHM in QC, December 2026
 
 - **Band**: every func launcher now uses `band='0.01 0.25'` (was `'0.01'`, high-pass only). With a high-pass alone each dataset kept frequencies up to its own Nyquist (0.25 Hz at TR 2 s, 0.71 Hz at TR 0.7 s with respiration in the band), a dataset-dependent difference in what the correlations measure. 0.25 Hz = lowest Nyquist of the paper datasets: no change at TR 2 s, high frequencies removed at shorter TR (more filter regressors: check the DOF lines of the step-7 log). **Results change: step 7 and later.**
