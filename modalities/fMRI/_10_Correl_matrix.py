@@ -21,6 +21,33 @@ from modalities.fMRI.extract_filename import extract_filename
 from modalities.fMRI import roi_erosion as roi_erosion_mod
 
 
+
+def kept_volumes(func_filename):
+    """
+    Uncensored volumes of a step-7 residual: step 7 projects with 3dTproject -cenmode ZERO, so a censored
+    volume is exactly 0 everywhere (also after the warps, which are linear in the data). Returns a boolean
+    (T,) vector; all True for a residual without censoring.
+    """
+    img = nib.load(func_filename)
+    keep = np.zeros(img.shape[3], dtype=bool)
+    for t in range(img.shape[3]):
+        keep[t] = np.any(np.asarray(img.dataobj[..., t]) != 0)
+    return keep
+
+
+def connectivity_measure(kind):
+    """
+    'correlation' and 'covariance': sample (Pearson) estimate. nilearn's default estimator is Ledoit-Wolf,
+    whose shrinkage depends on the number of volumes and of regions, so it differed between runs and species
+    and the values were not Pearson correlations. 'partial correlation' keeps Ledoit-Wolf, which it needs
+    (inverse of a covariance matrix estimated from few volumes).
+    """
+    from sklearn.covariance import EmpiricalCovariance
+    if kind in ('correlation', 'covariance'):
+        return ConnectivityMeasure(kind=kind, cov_estimator=EmpiricalCovariance(), standardize='zscore_sample')
+    return ConnectivityMeasure(kind=kind, standardize='zscore_sample')
+
+
 #################################################################################################
 ####Seed base analysis
 #################################################################################################
@@ -236,6 +263,15 @@ def correl_matrix(dir_prepro_orig_postprocessed, RS, nb_run, selected_atlases_ma
                     if lost:
                         raise ValueError(f'Labels lost after resampling to func grid: {lost} — '
                                          f'matrix rows would be mislabelled.')
+                # censored volumes (zeros of -cenmode ZERO) are not samples: drop them before the correlation
+                keep = kept_volumes(func_filename)
+                if keep.size != time_series.shape[0]:
+                    raise ValueError(f'{func_filename}: {keep.size} volumes vs {time_series.shape[0]} extracted time points')
+                if keep.sum() < 3:
+                    raise ValueError(f'{func_filename}: only {int(keep.sum())} uncensored volumes')
+                time_series = time_series[keep]
+                run_cmd.msg(f'INFO: connectivity on {int(keep.sum())}/{keep.size} uncensored volumes '
+                            f'(Pearson for correlation, Ledoit-Wolf only for partial correlation).', diary_file, 'OKGREEN')
                 if time_series.shape[1] != len(atlas_filtered_list):
                     raise ValueError(f'{time_series.shape[1]} extracted time series vs '
                                      f'{len(atlas_filtered_list)} region names for {atlas[0]}.')
@@ -246,7 +282,7 @@ def correl_matrix(dir_prepro_orig_postprocessed, RS, nb_run, selected_atlases_ma
                         os.mkdir(output_results)
 
 
-                    correlation_measure = ConnectivityMeasure(kind=correl_type, standardize='zscore_sample',)
+                    correlation_measure = connectivity_measure(correl_type)
                     correlation_matrix = correlation_measure.fit_transform([time_series])[0]
 
                     # Plot the correlation matrix

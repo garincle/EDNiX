@@ -1,5 +1,11 @@
 # Changelog
 
+## fMRI: one band for all species, Pearson matrices on uncensored volumes, FWHM in QC, December 2026
+
+- **Band**: every func launcher now uses `band='0.01 0.25'` (was `'0.01'`, high-pass only). With a high-pass alone each dataset kept frequencies up to its own Nyquist (0.25 Hz at TR 2 s, 0.71 Hz at TR 0.7 s with respiration in the band), a dataset-dependent difference in what the correlations measure. 0.25 Hz = lowest Nyquist of the paper datasets: no change at TR 2 s, high frequencies removed at shorter TR (more filter regressors: check the DOF lines of the step-7 log). **Results change: step 7 and later.**
+- **Step 10 matrices**: `'correlation'` (and `'covariance'`) now use the sample (Pearson) estimate; nilearn's default Ledoit-Wolf shrinkage, whose amount depends on the number of volumes and regions, is kept only for `'partial correlation'`. Censored volumes (exact zeros of `3dTproject -cenmode ZERO`) are dropped before the estimate (`kept_volumes`). Seed maps (step 11) were not affected (their kept volumes have zero mean). **Results change: step 10 and later.**
+- **Step 12 FWHM**: `fwhm` is now the effective FWHM in mm of `3dFWHMx -acf` (last value of line 2 of `*_FWHMx.txt`, `read_fwhm_acf`). It was the 4th column of the 2nd row of the `.acf.txt` curve, a unitless ACF value (~0.2; e.g. 0.20 instead of 1.64 mm in an awake macaque run).
+
 ## fMRI: censoring without the previous volume, GSR sensitivity method, step 12 guard, December 2026
 
 - **Censoring "LN"**: by default only the volume that ends a displacement above the FD threshold is censored (`fd_censor_prev=False`, new launcher parameter; `fd_level='loose'` unchanged). Before, the volume before it was censored too, which nearly doubled the censoring of the runs that move (Scooby 44 % vs 32 %). Between-run QC-FC (edges with P < 0.05, Spearman FC vs run mean FD, Parkes et al. 2018; 10 runs per dataset): awake macaque BenHamed 13.3 % -> 8.0 %, dog Boch_K9 3.2 % -> 3.6 %. `fd_censor_prev=True` restores the previous rule (sensitivity analysis). The rule is in `fd_censor.censor_vector` (step 1 and Supp. Fig. 7 use it), and `censor_prev` is written in the FD json of each run. **Results change: step 1 (censor files) and every later step must be run again.**
