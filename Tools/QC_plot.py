@@ -129,78 +129,105 @@ def _draw_contours(ax, c2d, kind, outer, inner, aspect_extent):
         ax.contour(c2d.T, levels=inner, colors=INNER, linewidths=0.6, origin='lower', extent=aspect_extent)
 
 
+def _contour_data(img1, img2, bg):
+    """(cdata, kind, outer, inner, err): contour image on the grid of bg, or None with the reason"""
+    if img2 is None or os.path.abspath(str(img2)) == os.path.abspath(str(img1)):
+        return None, None, None, [], ''
+    try:
+        cdata = _on_grid(_load(img2), bg)
+        kind, outer, inner = _levels(cdata)
+        if kind == 'intensity':                                     # smooth lines, no noise squiggles
+            from scipy.ndimage import gaussian_filter
+            cdata = gaussian_filter(cdata.astype(float), sigma=1.0)
+        return cdata, kind, outer, inner, ''
+    except Exception as e:                                        # the image is still written, the footer says why
+        return None, None, None, [], f'contour image not drawn: {type(e).__name__}: {e}'
+
+
+def _boxes(data, cdata, kind):
+    """(crop box = whole head, slice box = brain extent)"""
+    if cdata is None or kind == 'intensity':
+        return _bbox(data, frac=1 / 3), _bbox(data)
+    # the crop must also show a mask that spills outside the head
+    return (_bbox(np.maximum(data, (cdata > 0) * np.nanmax(data)), frac=1 / 3),
+            _bbox((cdata > 0).astype(float)))
+
+
+def _crops(box, shape, zooms):
+    """per view: (l0, h0, l1, h1, extent in mm) with an 8 % margin"""
+    crops = []
+    for _, axis in VIEWS:
+        other = [a for a in range(3) if a != axis]
+        (l0, h0), (l1, h1) = box[other[0]], box[other[1]]
+        m0, m1 = max(2, int(0.08 * (h0 - l0))), max(2, int(0.08 * (h1 - l1)))
+        l0, h0 = max(0, l0 - m0), min(shape[other[0]] - 1, h0 + m0)
+        l1, h1 = max(0, l1 - m1), min(shape[other[1]] - 1, h1 + m1)
+        crops.append((l0, h0, l1, h1, (0, (h0 - l0 + 1) * zooms[other[0]], 0, (h1 - l1 + 1) * zooms[other[1]])))
+    return crops
+
+
+def _blank(ax):
+    ax.set_facecolor('black')
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for s in ax.spines.values():
+        s.set_visible(False)
+
+
+def _draw_row(axes_row, axis, k_list, crop, data, contour, window, affine):
+    """one view: grey slices, contours, mm coordinate, L/R on the first panel"""
+    l0, h0, l1, h1, extent = crop
+    for c, ax in enumerate(axes_row):
+        _blank(ax)
+        if c >= len(k_list):
+            continue
+        k = k_list[c]
+        ax.imshow(_slice(data, axis, k)[l0:h0 + 1, l1:h1 + 1].T, cmap='gray', vmin=window[0], vmax=window[1],
+                  origin='lower', extent=extent, interpolation='nearest')
+        if contour[0] is not None:
+            cdata, kind, outer, inner = contour
+            _draw_contours(ax, _slice(cdata, axis, k)[l0:h0 + 1, l1:h1 + 1], kind, outer, inner, extent)
+        mm = (affine @ np.r_[[k if a == axis else 0 for a in range(3)], 1])[axis]
+        ax.text(0.02, 0.98, f"{'xyz'[axis]}={mm:.1f}", color='white', fontsize=7, va='top', transform=ax.transAxes)
+        if axis != 0 and c == 0:
+            ax.text(0.02, 0.02, 'L', color='white', fontsize=8, transform=ax.transAxes)
+            ax.text(0.95, 0.02, 'R', color='white', fontsize=8, transform=ax.transAxes)
+
+
+def _legend(fig, img1, img2, title, kind, inner, drawn):
+    head = title or f'{opb(opd(os.path.abspath(fig)))}  |  {_name(fig)}'
+    sub = f'grey: {_name(img1)}'
+    if drawn:
+        sub += f'   yellow{" + cyan" if (inner or kind == "labels") else ""}: {_name(img2)} ({kind})'
+    return head + '\n' + sub
+
+
 def overlay(img1, img2, fig, title=None):
     """img1 in grey (three views x N_CUTS slices inside the brain), contour of img2; img2=None or the same file:
     image alone. Returns fig."""
     os.makedirs(opd(fig) or '.', exist_ok=True)
     bg = _load(img1)
     data = np.asarray(bg.dataobj)
-    zooms = bg.header.get_zooms()[:3]
-    cdata, kind, outer, inner, err = None, None, None, [], ''
-    if img2 is not None and os.path.abspath(str(img2)) != os.path.abspath(str(img1)):
-        try:
-            cdata = _on_grid(_load(img2), bg)
-            kind, outer, inner = _levels(cdata)
-            if kind == 'intensity':                                 # smooth lines, no noise squiggles
-                from scipy.ndimage import gaussian_filter
-                cdata = gaussian_filter(cdata.astype(float), sigma=1.0)
-        except Exception as e:                                    # the image is still written, the title says why
-            cdata, err = None, f'contour image not drawn: {type(e).__name__}: {e}'
-    if cdata is None or kind == 'intensity':
-        box, cut_box = _bbox(data, frac=1 / 3), _bbox(data)
-    else:                                     # crop must also show a mask that spills outside the head
-        box = _bbox(np.maximum(data, (cdata > 0) * np.nanmax(data)), frac=1 / 3)
-        cut_box = _bbox((cdata > 0).astype(float))
+    cdata, kind, outer, inner, err = _contour_data(img1, img2, bg)
+    box, cut_box = _boxes(data, cdata, kind)
     nz = data[(data != 0) & np.isfinite(data)]
-    vmin, vmax = (np.percentile(nz, 1), np.percentile(nz, 99.5)) if nz.size else (0, 1)
-
-    crops = []
-    for vname, axis in VIEWS:
-        other = [a for a in range(3) if a != axis]
-        (l0, h0), (l1, h1) = box[other[0]], box[other[1]]
-        m0, m1 = max(2, int(0.08 * (h0 - l0))), max(2, int(0.08 * (h1 - l1)))
-        l0, h0 = max(0, l0 - m0), min(data.shape[other[0]] - 1, h0 + m0)
-        l1, h1 = max(0, l1 - m1), min(data.shape[other[1]] - 1, h1 + m1)
-        crops.append((l0, h0, l1, h1, (0, (h0 - l0 + 1) * zooms[other[0]], 0, (h1 - l1 + 1) * zooms[other[1]])))
+    window = (np.percentile(nz, 1), np.percentile(nz, 99.5)) if nz.size else (0, 1)
+    crops = _crops(box, data.shape, bg.header.get_zooms()[:3])
     # row heights follow each view's aspect ratio (no empty bands between rows)
     ratios = [min(2.5, max(0.3, (e[3] - e[2]) / max(e[1] - e[0], 1e-6))) for *_, e in crops]
     panel_w = 2.1
     f, axes = plt.subplots(len(VIEWS), N_CUTS, figsize=(panel_w * N_CUTS, panel_w * sum(ratios) + 1.0),
                            facecolor='black', gridspec_kw={'height_ratios': ratios}, squeeze=False)
     for r, (vname, axis) in enumerate(VIEWS):
-        l0, h0, l1, h1, extent = crops[r]
-        cuts = _cuts(*cut_box[axis])
-        for c in range(N_CUTS):
-            ax = axes[r, c]
-            ax.set_facecolor('black')
-            ax.set_xticks([])
-            ax.set_yticks([])
-            for s in ax.spines.values():
-                s.set_visible(False)
-            if c >= len(cuts):
-                continue
-            k = cuts[c]
-            sl = _slice(data, axis, k)[l0:h0 + 1, l1:h1 + 1]
-            ax.imshow(sl.T, cmap='gray', vmin=vmin, vmax=vmax, origin='lower', extent=extent,
-                      interpolation='nearest')
-            if cdata is not None:
-                _draw_contours(ax, _slice(cdata, axis, k)[l0:h0 + 1, l1:h1 + 1], kind, outer, inner, extent)
-            mm = (bg.affine @ np.r_[[k if a == axis else 0 for a in range(3)], 1])[axis]
-            ax.text(0.02, 0.98, f"{'xyz'[axis]}={mm:.1f}", color='white', fontsize=7, va='top',
-                    transform=ax.transAxes)
-            if axis != 0 and c == 0:
-                ax.text(0.02, 0.02, 'L', color='white', fontsize=8, transform=ax.transAxes)
-                ax.text(0.95, 0.02, 'R', color='white', fontsize=8, transform=ax.transAxes)
+        _draw_row(axes[r], axis, _cuts(*cut_box[axis]), crops[r], data, (cdata, kind, outer, inner), window,
+                  bg.affine)
         axes[r, 0].set_ylabel(vname, color='white')
-    check = opb(opd(os.path.abspath(fig)))
-    head = title or f'{check}  |  {_name(fig)}'
-    sub = f'grey: {_name(img1)}'
-    if cdata is not None:
-        sub += f'   yellow{" + cyan" if (inner or kind == "labels") else ""}: {_name(img2)} ({kind})'
-    f.suptitle(head + '\n' + sub, color='white', fontsize=10, y=0.995)
+    f.suptitle(_legend(fig, img1, img2, title, kind, inner, cdata is not None), color='white', fontsize=10,
+               y=0.995)
     if err:
         f.text(0.5, 0.005, err, color='red', ha='center', fontsize=9)
-    f.subplots_adjust(left=0.03, right=0.995, bottom=0.03, top=1 - 0.75 / f.get_figheight(), wspace=0.03, hspace=0.04)
+    f.subplots_adjust(left=0.03, right=0.995, bottom=0.03, top=1 - 0.75 / f.get_figheight(), wspace=0.03,
+                      hspace=0.04)
     f.savefig(fig, dpi=DPI, facecolor='black')
     plt.close(f)
     return fig
