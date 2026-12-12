@@ -65,6 +65,6 @@ Identifiers accepted by `Skip_step`: the listed steps are skipped.
 | `check_visualy_final_mask` | `False` | Open QC viewer for final mask |
 | `check_visualy_each_img` | `False` | Open QC viewer for each anatomical image |
 | `overwrite_option` | `True` | Overwrite existing files |
-| `preftool` | `'ITK'` | Preferred QC visualization tool ('ITK' or 'freeview') |
+| `preftool` | `'ITK'` | Preferred QC visualization tool ('ITK' or 'freeview'). A manual mask that cannot be drawn (no display, run_all) raises an error instead of a whole field-of-view mask |
 | `doBALSAspace` | `False` | Human, chimpanzee and macaque: also bring the subject to the BALSA template space (S1200, CY29, MY19), resample its surfaces to fs_LR, and for the macaque build the BALSA atlas in native space. |
-| `stytemplate_existing` | `'backup'` | what to do with an existing bids_dir/sty_template when the study template is rebuilt: 'backup' (default: renamed sty_template_old_<date>) or 'delete' (deleted); no question asked, so it works the same with nohup / run_all_ednix |
+| `stytemplate_existing` | `'backup'` | what to do with an existing bids_dir/sty_template when the study template is rebuilt: 'backup' (default: renamed sty_template_old_<date>) or 'delete' (deleted); no question asked, so it works the same with nohup / run_all_ednix. In both modes the manual template mask (`studyTemplate_final_mask`, `tmp/studyTemplate_mask_desc-manual`, or `tmp/studyTemplate_mask` when `template_skullstrip='Manual'`) is carried over into the new `sty_template` as `studyTemplate_final_mask` |

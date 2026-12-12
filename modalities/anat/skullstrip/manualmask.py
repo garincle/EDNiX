@@ -6,9 +6,15 @@ ope = os.path.exists
 
 from Tools import run_cmd
 
-def do(input_for_msk,output_for_mask,sing_afni,preftool,sing_itk,sing_fs,diary_file):
+VIEWERS_ITK = ('itksnap', 'itk', 'itk-snap')
 
-    if not ope(output_for_mask):
+
+def do(input_for_msk,output_for_mask,sing_afni,preftool,sing_itk,sing_fs,diary_file):
+    """Mask drawn by hand on input_for_msk (ITK-SNAP or freeview). When no mask exists yet, the editor starts from
+    step(a), i.e. the whole field of view: if no editor could be opened (no display, run_all / nohup, unknown
+    preftool) and nothing was saved, an error is raised instead of going on with that whole-FOV mask."""
+    created = not ope(output_for_mask)
+    if created:
         command = (sing_afni + '3dcalc -a ' + input_for_msk + ' -expr "step(a)" -prefix ' + output_for_mask)
         run_cmd.do(command, diary_file)
 
@@ -20,17 +26,41 @@ def do(input_for_msk,output_for_mask,sing_afni,preftool,sing_itk,sing_fs,diary_f
     nl = 'WARNING2: These modifications will automatically be taken as "final mask", delete this file if you want to use a Skulltrip method!!'
     run_cmd.msg(nl, diary_file, 'WARNING')
 
-    if preftool == 'itksnap':
+    viewer_ok = False
+    tool = str(preftool).strip().lower()
+    if tool in VIEWERS_ITK:
+        # 'ITK' is the value of the launchers and the documented one; it used to match nothing (no editor opened)
         command = (sing_itk + 'itksnap -g ' + input_for_msk + ' -s ' + output_for_mask)
         nl_final = run_cmd.wait(command, diary_file)
+        viewer_ok = 'successfully' in nl_final
 
-    elif preftool == 'freeview':
+    elif tool == 'freeview':
         cmd = (sing_fs + 'freeview -v ' + input_for_msk + ' ' + output_for_mask +
                ':colormap=heat:opacity=0.5:visible=1')
-        run_cmd.do(cmd, diary_file)
+        try:
+            run_cmd.do(cmd, diary_file)
+            viewer_ok = True
+        except Exception as e:
+            run_cmd.msg('WARNING: freeview failed: ' + str(e), diary_file, 'WARNING')
+    else:
+        run_cmd.msg('WARNING: preftool=' + repr(preftool) + ' is not a mask editor (use \'ITK\' or \'freeview\')',
+                    diary_file, 'WARNING')
+
+    if created and not viewer_ok and not ope(manualmask):
+        os.remove(output_for_mask)
+        nl = ('ERROR: manual mask needed for ' + input_for_msk + ' but no editor could be opened and no manual mask '
+              'exists (' + manualmask + '). The mask would be the whole field of view. Draw it (ITK-SNAP / freeview, '
+              'in a session with a display) and save it as ' + manualmask + ', or choose an automatic skull-strip '
+              'method.')
+        raise RuntimeError(run_cmd.error(nl, diary_file))
 
     if ope(manualmask):
         shutil.copyfile(manualmask, output_for_mask)
+    elif not viewer_ok:
+        # nothing drawn (check_visualy_final_mask on an automatic mask, no display): the mask and its sidecar
+        # stay those of the automatic method
+        run_cmd.msg('WARNING: no editor opened, ' + output_for_mask + ' kept as it was', diary_file, 'WARNING')
+        return
 
     dictionary = {"Sources": input_for_msk,
                   "Description": 'Brain mask (manual drawing with ' + preftool + ').', }
