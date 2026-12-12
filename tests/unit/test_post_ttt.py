@@ -214,6 +214,20 @@ def test_post_treatment_method_string_or_list():
             R(bad)
 
 
+def test_gsr_sensitivity_method():
+    from modalities.fMRI._0_Pipeline_launcher import resolve_post_treatment as R, post_treatment_dirs as D, \
+        step7_method as M
+    assert R(['fMRIPrep_style', 'fmriprep_style_gs'])[0] == ['fMRIPrep_style', 'fMRIPrep_style_GS']
+    # step 7 runs fMRIPrep_style with the global signal, whatever extract_GS says; the others keep extract_GS
+    assert M('fMRIPrep_style_GS', False) == ('fMRIPrep_style', True)
+    assert M('fMRIPrep_style', False) == ('fMRIPrep_style', False)
+    assert M('AFNI', True) == ('AFNI', True)
+    base = ('/s/func/acpc-func/postprocessed_rs', '/s/func/acpc-anat/postprocessed_rs',
+            '/s/func/templates/EDNiX/postprocessed_rs')
+    assert D(1, 'fMRIPrep_style_GS', *base) == tuple(b + '_fMRIPrep_style_GS' for b in base) + \
+        ('Stats_fMRIPrep_style_GS', 'QC_fMRIPrep_style_GS')
+
+
 def test_first_method_keeps_the_usual_folders():
     from modalities.fMRI._0_Pipeline_launcher import post_treatment_dirs as D
     base = ('/s/func/acpc-func/postprocessed_rs', '/s/func/acpc-anat/postprocessed_rs',
@@ -284,3 +298,28 @@ def test_fmriprep_style_writes_the_acompcor_masks_and_report(emu):
     msgs = [m for c, m in emu.MSG]
     assert any('aCompCor WM mask' in m and 'from grey matter' in m for m in msgs)
     assert any('uncensored volumes' in m for m in msgs)
+
+
+def test_sba_seed_by_region_name(tmp_path):
+    # panda_files_SBA accepts region names: the ID is read from the label file of the species
+    from atlases import atlas4func
+    lut = tmp_path / 'Atlases_library'
+    (lut / 'atlas' / 'Primate' / 'Macaque').mkdir(parents=True)
+    code = lut / 'atlas' / 'Primate' / 'Macaque' / 'label_code'
+    code.mkdir()
+    (code / 'EDNIxCSC_label.txt').write_text('BA_26_29_30\n162 1 2 3 0\nThalamus\n57 4 5 6 0\nPutamen\n164 7 8 9 0\n'
+                                             'Posteromedial_cortex_(PMC)\n33 1 1 1 0\nPrefrontal_cortex_(PFC)\n21 1 1 1 0\n'
+                                             'Orbitofrontal_cortex_(oFC)\n22 1 1 1 0\n')
+    (code / 'EDNIxCSCLR_label.txt').write_text('L_BA_26_29_30\n162 1 2 3 0\nR_BA_26_29_30\n1162 1 2 3 0\n')
+    out = atlas4func.setup(str(tmp_path), 'Macaque', 'EDNiX', [['EDNIxCSC'], [2]], 'all',
+                           [['EDNIxCSCLR', 3], ['EDNIxCSC', 3], ['EDNIxCSC', 2]],
+                           [[162, 1162], [162], ['PFC', 'PMC', 'Thalamus', 'Pulvinar_absent']], '')
+    panda = out[-1]
+    assert panda[0]['label'].tolist() == [162, 1162]
+    assert panda[1]['label'].tolist() == [162]
+    assert sorted(panda[2]['label'].tolist()) == [21, 33, 57]          # PFC, PMC, Thalamus; not oFC
+    assert atlas4func.seed_name_matches('Prefrontal_cortex_(PFC)', 'Prefrontal_cortex')
+    assert not atlas4func.seed_name_matches('Orbitofrontal_cortex_(oFC)', 'FC')
+    with pytest.raises(ValueError):
+        atlas4func.setup(str(tmp_path), 'Macaque', 'EDNiX', [['EDNIxCSC'], [2]], 'all',
+                         [['EDNIxCSC', 2]], [['Pulvinar_typo']], '')

@@ -5,8 +5,8 @@ Supplementary Figure 7 -- head-motion censoring scaled to the brain of each spec
      species (rotations converted to mm at r = 50 mm (M / M_human)^(1/3)); one box per dataset
      (IQR, whiskers 5-95 %); dashed lines: the three EDNiX levels, strict / medium / loose
      = 0.4 / 0.6 / 1 % of r (human 0.2 / 0.3 / 0.5 mm).
-  b  volumes censored per dataset at each level (a censored volume and the previous one, as EDNiX
-     step 1); x: runs left out at the loose level (> 50 % censored, or < 5 min left from a run of
+  b  volumes censored per dataset at each level (the volume after each displacement above the
+     threshold, as EDNiX step 1 with its default fd_censor_prev=False); x: runs left out at the loose level (> 50 % censored, or < 5 min left from a run of
      at least 5 min).
   c  FD threshold (mm) of each level against the brain radius r (log-log): same relative
      displacement in every species; vertical lines: species of the paper.
@@ -48,12 +48,10 @@ def _run_fd(motion_1d, species):
     return fd_censor.framewise_displacement(mp, r), r, None
 
 
-def _censored(fd, thr):
-    keep = np.ones(fd.size + 1, bool)
-    bad = np.where(fd > thr)[0] + 1
-    keep[bad] = False
-    keep[bad - 1] = False
-    return int((~keep).sum()), keep.size
+def _censored(fd, thr, censor_prev=fd_censor.FD_CENSOR_PREV_DEFAULT):
+    """(volumes censored, volumes) with the rule of EDNiX step 1 (fd_censor.censor_vector)."""
+    keep = fd_censor.censor_vector(fd, thr, censor_prev)
+    return int((keep == 0).sum()), keep.size
 
 
 def fd_stats(datasets, tr_of=None):

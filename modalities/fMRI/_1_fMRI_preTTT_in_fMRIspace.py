@@ -166,7 +166,7 @@ def _compute_adaptive_fd(motion_params, species, voxel_min_mm,
 
 
 def _write_censor_files(fd, threshold, n_vols, censore1D, censoretxt,
-                        censor_prev=True):
+                        censor_prev=fd_censor.FD_CENSOR_PREV_DEFAULT):
     """
     Write AFNI-compatible censor files from precomputed FD vector.
 
@@ -184,20 +184,16 @@ def _write_censor_files(fd, threshold, n_vols, censore1D, censoretxt,
     censoretxt : str
         Output path for CENSORTR string (.txt).
     censor_prev : bool
-        Also censor the TR preceding each bad volume.
+        Also censor the TR preceding each bad volume (default False, see fd_censor).
 
     Returns
     -------
     censor : np.ndarray of int, shape (n_vols,)
     n_censored : int
     """
-    censor = np.ones(n_vols, dtype=int)
-
-    bad = np.where(fd > threshold)[0] + 1   # derivative shifts index by 1
-    censor[bad] = 0
-    if censor_prev:
-        prev = bad - 1
-        censor[prev[prev >= 0]] = 0
+    censor = fd_censor.censor_vector(fd, threshold, censor_prev)
+    if censor.size != n_vols:
+        raise ValueError(f'FD has {len(fd)} values for {n_vols} volumes (expected {n_vols - 1})')
 
     np.savetxt(censore1D, censor, fmt='%d')
 
@@ -371,7 +367,8 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
                     overwrite, sing_afni, diary_file, animalPosition,
                     humanPosition, orientation, doWARPonfunc, diary_WARNING,
                     motion_mask_path=None, motion_mask_erode=3, motion_method='ants', sing_fsl='',
-                    species='', fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose'):
+                    species='', fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose',
+                    fd_censor_prev=fd_censor.FD_CENSOR_PREV_DEFAULT):
 
     run_cmd.msg('##  Working on step 1 (function: _1_fMRI_preTTT_in_fMRIspace).  ##',
                 diary_file, 'HEADER')
@@ -663,7 +660,8 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
 
         n_vols = motion_params.shape[0]
         censor, n_censored = _write_censor_files(
-            fd, _fd_threshold, n_vols, censore1D, censoretxt, censor_prev=True)
+            fd, _fd_threshold, n_vols, censore1D, censoretxt, censor_prev=bool(fd_censor_prev))
+        fd_info['censor_prev'] = bool(fd_censor_prev)
         fd_info['n_censored'] = int(n_censored)
         fd_info['n_volumes'] = int(n_vols)
         fd_info['tr_s'] = float(TR)
@@ -672,7 +670,7 @@ def preprocess_data(dir_prepro_raw_process, RS, list_RS, nb_run, T1_eq, TR,
 
         run_cmd.msg(
             f"INFO: FD censoring — brain radius {fd_info['fd_radius_mm']:.1f} mm, threshold {_fd_threshold:.4f} mm, "
-            f"{n_censored}/{n_vols} volumes censored (brain {fd_info['brain_volume_cm3']:.1f} cm3 from "
+            f"{n_censored}/{n_vols} volumes censored{' (and the volume before each)' if fd_censor_prev else ''} (brain {fd_info['brain_volume_cm3']:.1f} cm3 from "
             f"{fd_info['brain_volume_source']}, threshold from {fd_info['fd_threshold_source']})",
             diary_file, 'OKGREEN')
 
