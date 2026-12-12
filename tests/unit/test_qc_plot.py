@@ -56,3 +56,20 @@ def test_overlay_4d_and_mosaic_nonfatal(tmp_path, capsys):
     assert out.exists()
     QC_plot.mosaic(str(tmp_path / 'nope.nii.gz'), None, str(tmp_path / 'b.png'))   # must not raise
     assert 'WARNING' in capsys.readouterr().out
+
+
+def test_qc_names_keep_sessions():
+    from Tools import QC_plot as P
+    assert P.bids_key('sub-Scooby_ses-3_task-rest_run-4_bold') == 'sub-Scooby_ses-3'
+    assert P.bids_key('nothing', 'X') == 'X'
+    assert P.id_session('Scooby', '/d/sub-Scooby/ses-3/anat/native/volumes') == 'Scooby_3'
+    assert P.id_session('A', '/d/sub-A/anat') == 'A'
+
+
+def test_report_checks_in_pipeline_order():
+    from Tools import QC_report as R
+    folders = {'meanIMG_in_template': [1], 'skullstrip_step1': [1], 'zzz': [1], 'check_fmri_mask': [1],
+               'native_to_studyTemplate_T1w': [1]}
+    labels = [l for l, _, _ in R.ordered_checks(folders)]
+    assert labels[0].startswith('anat 1') and labels[1].startswith('anat 4')
+    assert labels[2].startswith('func 2') and labels[3].startswith('func 5') and labels[-1] == 'QC/zzz'

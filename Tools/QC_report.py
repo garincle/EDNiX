@@ -60,8 +60,9 @@ h3{font-size:14px;margin:18px 0 6px} .muted{color:#6e6e73;font-size:12px}
 table{border-collapse:collapse;font-size:12px;margin:6px 0} td,th{border:1px solid #ddd;padding:3px 7px;text-align:left}
 th{background:#f5f5f7;position:sticky;top:0} td.num{text-align:right;font-variant-numeric:tabular-nums}
 td.out{background:#ffd7d5;font-weight:600} td.ok{background:#e3f6e8} td.no{background:#fbeaea} td.na{color:#aaa}
-.grid{display:flex;flex-wrap:wrap;gap:8px} .card{width:260px;font-size:11px;word-break:break-all}
-.card img{width:260px;border:1px solid #ddd;background:#000} .big img{width:520px}
+.grid{display:flex;flex-wrap:wrap;gap:8px} .card{width:460px;font-size:11px;word-break:break-all}
+.card img{width:460px;border:1px solid #ddd;background:#000} .big img{width:920px}
+details{margin:6px 0} summary{cursor:pointer;font-size:15px;font-weight:600;padding:4px 0} .toc td{padding:2px 8px}
 .badge{display:inline-block;padding:1px 6px;border-radius:8px;font-size:11px;margin-right:4px}
 .err{background:#ffd7d5} .warn{background:#fff1c2} .fine{background:#e3f6e8}
 a{color:#0a58ca;text-decoration:none} a:hover{text-decoration:underline}
@@ -165,6 +166,52 @@ def _images_html(paths, start, big=False):
         cards.append(f'<div class="card{" big" if big else ""}"><a href="{_esc(r)}" target="_blank">'
                      f'<img loading="lazy" src="{_esc(r)}"></a><br>{_esc(opb(p))}</div>')
     return '<div class="grid">' + ''.join(cards) + '</div>'
+
+
+# QC/<check>/ folders in pipeline order, with a readable label (regex on the folder name; the anat folders carry the
+# image type and the template name, e.g. native_to_studyTemplate_T1w). Unknown folders come last, alphabetically.
+CHECK_ORDER = [
+    (r'^skullstrip_step1$', 'anat 1 - skull strip step 1 (mask on the raw image)'),
+    (r'^align_rigid_to_ref$', 'anat 2 - rigid alignment to the reference session'),
+    (r'^align_rigid_to_template$', 'anat 2 - rigid alignment (ACPC) to the template'),
+    (r'^skullstrip_step2$', 'anat 3 - skull strip step 2 (brain)'),
+    (r'^native_to_(.+)$', 'anat 4 - native to {0} (template in grey, native edges)'),
+    (r'^(.+)_to_native_(.+)$', 'anat 4 - {0} to native, {1} (native in grey, template edges)'),
+    (r'^backtonative_native_in_space-(.+)$', 'anat 5 - native brain in the {0} space'),
+    (r'^(.+)_space-acpc_(.+)$', 'anat 5 - {0} in the native ACPC space ({1})'),
+    (r'^tissue_relabel$', 'anat 6 - tissue relabel'),
+    (r'^surfaces$', 'anat 7 - surfaces (white / pial)'),
+    (r'^fMRI_runMean_in_REF$', 'func 1 - mean of each run in the reference run'),
+    (r'^(check_mask_fMRI|check_fmri_mask)$', 'func 2 - fMRI brain mask'),
+    (r'^mask_to_fMRI_orig$', 'func 3 - anat brain mask in the native fMRI space'),
+    (r'^fMRI_MEAN_in_REF_FUNC_ACPC$', 'func 3 - mean fMRI in the ACPC space'),
+    (r'^meanIMG_in_anat$', 'func 4 - mean fMRI in the anat'),
+    (r'^meanIMG_in_template$', 'func 5 - mean fMRI in the template'),
+    (r'^pet_in_acpc$', 'pet 1 - PET in the anat (ACPC)'),
+    (r'^pet_in_template$', 'pet 2 - PET in the template'),
+    (r'^pet_boundary$', 'pet 3 - PET boundary check'),
+    (r'^ct_in_acpc$', 'ct 1 - CT in the anat (ACPC)'),
+    (r'^ct_in_template$', 'ct 2 - CT in the template'),
+]
+
+
+def check_label(folder):
+    """(rank, readable label) of a QC/<check> folder."""
+    top = folder.replace(os.sep, '/').split('/')[0]
+    for rank, (pat, label) in enumerate(CHECK_ORDER):
+        m = re.match(pat, top)
+        if m:
+            return rank, label.format(*m.groups()) + f'   [QC/{folder}]'
+    return len(CHECK_ORDER), f'QC/{folder}'
+
+
+def ordered_checks(check_images):
+    """[(label, anchor, images)] in pipeline order."""
+    out = []
+    for folder, imgs in check_images.items():
+        rank, label = check_label(folder)
+        out.append((rank, label, re.sub(r'[^A-Za-z0-9]+', '-', folder), imgs))
+    return [(l, a, i) for _, l, a, i in sorted(out, key=lambda x: (x[0], x[1]))]
 
 
 # =====================================================================================================================
@@ -599,8 +646,8 @@ def subject_report(bids_dir, info, check_images):
     b.append('<h2>Images</h2>')
     for label, imgs in info['images'].items():
         b.append(f'<h3>{_esc(label)}</h3>' + _images_html(imgs, out_dir))
-    for check, imgs in sorted(check_images.items()):
-        b.append(f'<h3>QC/{_esc(check)}</h3>' + _images_html(imgs, out_dir))
+    for label, _, imgs in ordered_checks(check_images):
+        b.append(f'<h3>{_esc(label)}</h3>' + _images_html(imgs, out_dir))
     with open(out, 'w') as fh:
         fh.write(_page(f'EDNiX QC — {info["key"]}', ''.join(b), opb(os.path.normpath(bids_dir))))
     return out
@@ -654,8 +701,14 @@ def group_report(bids_dir, infos, check_images):
          f'<p class="muted">{len(rows)} subject/session(s). Red: |robust z| > {Z_THRESH} (median / MAD over the '
          f'dataset) or errors in the logs. Click a subject for its recap.</p>',
          _table(rows, cols, outliers, links)]
-    for check, imgs in sorted(check_images.items()):
-        b.append(f'<h2>QC/{_esc(check)} ({len(imgs)})</h2>' + _images_html(imgs, opd(out)))
+    checks = ordered_checks(check_images)
+    if checks:   # table of contents in pipeline order, one folded section per check
+        b.append('<h2>QC images, in pipeline order</h2><table class="toc">' + ''.join(
+            f'<tr><td><a href="#{a}">{_esc(l)}</a></td><td class="num">{len(i)}</td></tr>' for l, a, i in checks)
+                 + '</table>')
+    for label, anchor, imgs in checks:
+        b.append(f'<details id="{anchor}"><summary>{_esc(label)} ({len(imgs)})</summary>'
+                 + _images_html(imgs, opd(out)) + '</details>')
     for label in ('anat/QC_anat', 'func/QC', 'pet/QC', 'ct/QC'):
         imgs = [p for i in infos for p in i['images'].get(label, [])]
         if imgs:

@@ -244,3 +244,17 @@ def mosaic(img1, img2, fig):
 
 def mosaicB(img1, img2, fig):
     return mosaic(img1, img2, fig)
+
+
+def bids_key(name, default=''):
+    """'sub-<ID>[_ses-<S>]' of a BIDS file name (the QC image of a session must not overwrite the other sessions)."""
+    import re
+    m = re.search(r'(sub-[A-Za-z0-9]+(?:_ses-[A-Za-z0-9]+)?)', os.path.basename(str(name)))
+    return m.group(1) if m else default
+
+
+def id_session(ID, path):
+    """'<ID>_<S>' when path is inside a ses-<S> folder, else '<ID>' (name prefix of the anat QC images)."""
+    import re
+    m = re.search(r'[/\\]ses-([^/\\]+)', str(path))
+    return f'{ID}_{m.group(1)}' if m else str(ID)

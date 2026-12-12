@@ -516,14 +516,14 @@ def apply(ID, volumes_dir, masks_dir, labels_dir, bids_dir, info, listTimage,
                         opj(info[i][4], '_'.join([ID, 'space-' + info[i][0], 'desc-SS', Timage]) + '.nii.gz'),
                         opj(bids_dir, 'QC',
                             '_'.join(['backtonative_native_in_space-' + info[i][0], Timage]),
-                            '_'.join([ID, 'space-' + info[i][0], Timage]) + '.png'))
+                            '_'.join([QC_plot.id_session(ID, volumes_dir), 'space-' + info[i][0], Timage]) + '.png'))
 
                     QC_plot.mosaic(
                         img_ref,
                         opj(info[i][4], '_'.join([info[i][0], 'space-acpc', 'desc-SS', Timage]) + '.nii.gz'),
                         opj(bids_dir, 'QC',
                             '_'.join([info[i][0], 'space-acpc', Timage]),
-                            '_'.join([info[i][0], 'space-acpc', Timage]) + '.png'))
+                            '_'.join([QC_plot.id_session(ID, volumes_dir), info[i][0], 'space-acpc', Timage]) + '.png'))
 
                 elif opi(img_ref) == False and Timage == type_norm:
                     ValueError("Can't find the template name in the library, check naming and path!")

@@ -11,6 +11,7 @@ ope = os.path.exists
 from Tools import run_cmd
 from modalities.fMRI.extract_filename import extract_filename
 from modalities.fMRI import plot_QC_func
+from Tools import QC_plot
 
 
 def to_anat_space(dir_prepro_acpc_process, dir_prepro_orig_process, bids_dir, ID, TfMRI,
@@ -69,7 +70,8 @@ def to_anat_space(dir_prepro_acpc_process, dir_prepro_orig_process, bids_dir, ID
 
     plot_QC_func.plot_qc(anat_res_func,
             Mean_Image_in_anat,
-            opj(bids_dir,'QC','meanIMG_in_anat', ID + '_Mean_Image_RcT_SS_in_anat.png'))
+            opj(bids_dir,'QC','meanIMG_in_anat',
+                QC_plot.bids_key(extract_filename(RS[0]), str(ID)) + '_Mean_Image_RcT_SS_in_anat.png'))
 
     ############################### ############################### ############################### 
     ###############################  apply transfo to func inamge in acpc                ##########
