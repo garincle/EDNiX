@@ -135,7 +135,8 @@ def preprocess_anat(Skip_step,
     :type Align_img_to_template: str
     :param stytemplate_existing: what to do with an existing bids_dir/sty_template when the study template is rebuilt:
         'backup' (default: renamed sty_template_old_<date>) or 'delete' (deleted); no question asked, so it works
-        the same with nohup / run_all_ednix
+        the same with nohup / run_all_ednix. In both modes a manual template mask is carried over into the new
+        sty_template (studyTemplate_final_mask, see studytemplate/existing_template.py)
     :type stytemplate_existing: str
     :param MNIBcorrect_indiv: Bias field correction method ('N4', 'N3', or '')
     :type MNIBcorrect_indiv: str
@@ -228,7 +229,8 @@ def preprocess_anat(Skip_step,
     # a study template that is going to be rebuilt: never mix it with the files of a previous version
     # stytemplate_existing: 'backup' (default, renamed sty_template_old_<date>) or 'delete'; no question asked
     if creat_study_template == True and 'create' in anat_stages and 3 not in Skip_step:
-        existing_template.check(study_template_atlas_folder, stytemplate_existing)
+        existing_template.check(study_template_atlas_folder, stytemplate_existing,
+                                template_skullstrip=template_skullstrip)
 
     # Align_img_to_template='IntraBIDS': first session of each subject in the list = its acpc reference
     acpc_subject_refs = _acpc_subject_refs(all_ID, all_Session, all_data_path)
