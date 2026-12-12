@@ -9,6 +9,27 @@ from Tools import run_cmd
 VIEWERS_ITK = ('itksnap', 'itk', 'itk-snap')
 
 
+def _open_editor(input_for_msk, output_for_mask, preftool, sing_itk, sing_fs, diary_file):
+    """True when the mask editor ran (ITK-SNAP for 'ITK' / 'itksnap', or freeview)"""
+    tool = str(preftool).strip().lower()
+    if tool in VIEWERS_ITK:
+        # 'ITK' is the value of the launchers and the documented one; it used to match nothing (no editor opened)
+        command = (sing_itk + 'itksnap -g ' + input_for_msk + ' -s ' + output_for_mask)
+        return 'successfully' in run_cmd.wait(command, diary_file)
+    if tool == 'freeview':
+        cmd = (sing_fs + 'freeview -v ' + input_for_msk + ' ' + output_for_mask +
+               ':colormap=heat:opacity=0.5:visible=1')
+        try:
+            run_cmd.do(cmd, diary_file)
+            return True
+        except Exception as e:
+            run_cmd.msg('WARNING: freeview failed: ' + str(e), diary_file, 'WARNING')
+            return False
+    run_cmd.msg('WARNING: preftool=' + repr(preftool) + ' is not a mask editor (use \'ITK\' or \'freeview\')',
+                diary_file, 'WARNING')
+    return False
+
+
 def do(input_for_msk,output_for_mask,sing_afni,preftool,sing_itk,sing_fs,diary_file):
     """Mask drawn by hand on input_for_msk (ITK-SNAP or freeview). When no mask exists yet, the editor starts from
     step(a), i.e. the whole field of view: if no editor could be opened (no display, run_all / nohup, unknown
@@ -26,25 +47,7 @@ def do(input_for_msk,output_for_mask,sing_afni,preftool,sing_itk,sing_fs,diary_f
     nl = 'WARNING2: These modifications will automatically be taken as "final mask", delete this file if you want to use a Skulltrip method!!'
     run_cmd.msg(nl, diary_file, 'WARNING')
 
-    viewer_ok = False
-    tool = str(preftool).strip().lower()
-    if tool in VIEWERS_ITK:
-        # 'ITK' is the value of the launchers and the documented one; it used to match nothing (no editor opened)
-        command = (sing_itk + 'itksnap -g ' + input_for_msk + ' -s ' + output_for_mask)
-        nl_final = run_cmd.wait(command, diary_file)
-        viewer_ok = 'successfully' in nl_final
-
-    elif tool == 'freeview':
-        cmd = (sing_fs + 'freeview -v ' + input_for_msk + ' ' + output_for_mask +
-               ':colormap=heat:opacity=0.5:visible=1')
-        try:
-            run_cmd.do(cmd, diary_file)
-            viewer_ok = True
-        except Exception as e:
-            run_cmd.msg('WARNING: freeview failed: ' + str(e), diary_file, 'WARNING')
-    else:
-        run_cmd.msg('WARNING: preftool=' + repr(preftool) + ' is not a mask editor (use \'ITK\' or \'freeview\')',
-                    diary_file, 'WARNING')
+    viewer_ok = _open_editor(input_for_msk, output_for_mask, preftool, sing_itk, sing_fs, diary_file)
 
     if created and not viewer_ok and not ope(manualmask):
         os.remove(output_for_mask)

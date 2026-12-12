@@ -95,6 +95,27 @@ def _carry_over(src, folder, origin=None):
     return dst
 
 
+def _apply_keeping_mask(mode, folder, src):
+    """_apply(mode, folder), then the manual mask src (path inside folder, or None) copied into the new folder"""
+    if not src:
+        _apply(mode, folder)
+        return
+    keep = None
+    if mode == 'delete':                               # read before the folder disappears
+        keep = folder.rstrip(os.sep) + '_manualmask_tmp'
+        os.makedirs(keep, exist_ok=True)
+        for ext in ('.nii.gz', '.json'):
+            if os.path.isfile(src.replace('.nii.gz', ext)):
+                shutil.copy2(src.replace('.nii.gz', ext), opj(keep, 'mask' + ext))
+    dest = _apply(mode, folder)
+    if dest:                                           # backup: the source moved with the folder
+        moved = opj(dest, os.path.relpath(src, folder))
+        _carry_over(moved, folder, moved)
+    else:
+        _carry_over(opj(keep, 'mask.nii.gz'), folder, src)
+        shutil.rmtree(keep, ignore_errors=True)
+
+
 def check(folder, mode='backup', template_skullstrip=''):
     """mode = launcher parameter stytemplate_existing ('backup' or 'delete'); template_skullstrip = launcher
     parameter (with 'Manual', derivatives/tmp/studyTemplate_mask.nii.gz is the hand-drawn mask).
@@ -115,21 +136,5 @@ def check(folder, mode='backup', template_skullstrip=''):
     if src:
         msg += '\n        Its manual mask (' + os.path.relpath(src, folder) + ') is kept in the new template folder.'
     print(msg)
-    keep = None
-    if src and mode == 'delete':                       # read before the folder disappears
-        keep = folder.rstrip(os.sep) + '_manualmask_tmp'
-        os.makedirs(keep, exist_ok=True)
-        for ext in ('.nii.gz', '.json'):
-            if os.path.isfile(src.replace('.nii.gz', ext)):
-                shutil.copy2(src.replace('.nii.gz', ext), opj(keep, 'mask' + ext))
-    origin = src
-    dest = _apply(mode, folder)
-    if src:
-        if dest:                                       # backup: the source moved with the folder
-            src = origin = opj(dest, os.path.relpath(src, folder))
-        else:
-            src = opj(keep, 'mask.nii.gz')
-        _carry_over(src, folder, origin)
-        if keep:
-            shutil.rmtree(keep, ignore_errors=True)
+    _apply_keeping_mask(mode, folder, src)
     return mode
