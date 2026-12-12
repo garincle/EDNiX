@@ -1,5 +1,10 @@
 # Changelog
 
+## QC images: readable PNG, December 2026
+
+- **`Tools/QC_plot.overlay`** (used by `mosaic`, `mosaicB` and `modalities/fMRI/plot_QC_func.plot_qc`, same calls as before): 3 rows (sagittal, coronal, axial) x 7 slices spread over the brain (mask/labels extent, or Otsu foreground), crop on the head, true voxel aspect (anisotropic rodent EPI no longer stretched), grey window 1-99.5 %, 150 dpi. Contour: mask = yellow edge; labels = yellow outer edge + cyan edges between labels; intensity image = yellow head edge + cyan tissue edge (Otsu levels on the smoothed image, no noise lines). Title = QC folder | file, legend = which file is grey / yellow. 4D input -> temporal mean. A contour that cannot be drawn is written in red at the bottom of the PNG (was a silent fallback); a PNG that cannot be written prints a WARNING and never stops the pipeline. Images only: **no result changes.**
+- **fMRI QC folders**: steps 3 and 5 created `QC/check_mask_fMRI` and `QC/fMRI_runMean_in_REF` but wrote the PNG into `QC/check_fmri_mask` and `QC/fMRI_MEAN_in_REF_FUNC_ACPC` (an empty `check_mask_fMRI` folder was left next to the real one). Step 3 now writes into `QC/check_mask_fMRI`; step 5 creates `QC/fMRI_MEAN_in_REF_FUNC_ACPC` (step 2 keeps `QC/fMRI_runMean_in_REF`) and its PNG name gets the missing `_` (`<run>_fMRI_in_REF_FUNC_ACPC.png`). An old `QC/check_fmri_mask` can be deleted after the relaunch.
+
 ## fMRI: one band for all species, Pearson matrices on uncensored volumes, FWHM in QC, December 2026
 
 - **Band**: every func launcher now uses `band='0.01 0.25'` (was `'0.01'`, high-pass only). With a high-pass alone each dataset kept frequencies up to its own Nyquist (0.25 Hz at TR 2 s, 0.71 Hz at TR 0.7 s with respiration in the band), a dataset-dependent difference in what the correlations measure. 0.25 Hz = lowest Nyquist of the paper datasets: no change at TR 2 s, high frequencies removed at shorter TR (more filter regressors: check the DOF lines of the step-7 log). **Results change: step 7 and later.**

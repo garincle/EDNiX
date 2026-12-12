@@ -100,12 +100,12 @@ def nativetoTemplate(sourcename,ID,listTimage, data_path,
         QC_plot.mosaic(sourceimage,
                        opj(template_vol, '_'.join([targetname, 'space-' + sourcename, 'desc-' + suffix,type_norm]) + '.nii.gz'),
                        opj(bids_dir, 'QC', '_'.join(transfoname + [Timage]),
-                       '_'.join([ID] + transfoname + [Timage]) + '.png'))
+                       '_'.join([QC_plot.id_session(ID, volumes_dir)] + transfoname + [Timage]) + '.png'))
 
         QC_plot.mosaic(img_ref,
                        opj(template_vol, '_'.join([sourcename, 'space-' + targetname, 'desc-' + suffix,type_norm]) + '.nii.gz'),
                        opj(bids_dir, 'QC', '_'.join(transfonameR + [Timage]),
-                       '_'.join([ID] + transfonameR + [Timage]) + '.png'))
+                       '_'.join([QC_plot.id_session(ID, volumes_dir)] + transfonameR + [Timage]) + '.png'))
 
 
 

@@ -556,15 +556,13 @@ def Refimg_to_meanfMRI(SED, anat_func_same_space, TfMRI, dir_prepro_raw_process,
                 with open(image_to_creat_acpc.replace('.nii.gz', '.json'), "w") as outfile:
                     outfile.write(json_object)
 
-                if not ope(opj(bids_dir, 'QC')):
-                    os.mkdir(opj(bids_dir, 'QC'))
-                if not ope(opj(bids_dir, 'QC', 'fMRI_runMean_in_REF')):
-                    os.mkdir(opj(bids_dir, 'QC', 'fMRI_runMean_in_REF'))
+                # QC folder created where the png is written (was created under another name -> png lost)
+                os.makedirs(opj(bids_dir, 'QC', 'fMRI_MEAN_in_REF_FUNC_ACPC'), exist_ok=True)
 
                 ####plot the QC
                 plot_QC_func.plot_qc(Mean_Image_acpc,
                                      image_to_creat_acpc,
-                                     opj(bids_dir, 'QC', 'fMRI_MEAN_in_REF_FUNC_ACPC', root_RS + 'fMRI_in_REF_FUNC_ACPC.png'))
+                                     opj(bids_dir, 'QC', 'fMRI_MEAN_in_REF_FUNC_ACPC', root_RS + '_fMRI_in_REF_FUNC_ACPC.png'))
 
 
 

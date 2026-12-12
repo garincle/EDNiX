@@ -12,6 +12,7 @@ opi = os.path.isfile
 
 from Tools import run_cmd,get_orientation
 from modalities.fMRI import plot_QC_func
+from Tools import QC_plot
 from modalities.fMRI.extract_filename import extract_filename
 
 ####################################################################################
@@ -117,7 +118,8 @@ def to_common_template_space(dir_prepro_template_process, bids_dir, ID, dir_prep
 
     plot_QC_func.plot_qc(Template_res_func,
                          Mean_Image_template,
-                         opj(bids_dir, 'QC','meanIMG_in_template', ID + 'meanIMG_in_template.png'))
+                         opj(bids_dir, 'QC','meanIMG_in_template',
+                             QC_plot.bids_key(extract_filename(RS[0]), str(ID)) + '_meanIMG_in_template.png'))
 
     ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ## ##
     ##                                          Work on all FUNC                                                ## ##
