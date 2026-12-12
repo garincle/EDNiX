@@ -131,7 +131,7 @@ _0_Pipeline_launcher.preprocess_anat(Skip_step,
                                      list_transfo, Align_img_to_template, MNIBcorrect_indiv,
                                      fMRImasks, reference='EDNiX', do_fMRImasks=True, atlas_followers=[['EDNIxCSCLR', 'EDNIxCSC'], ['ctab', 'txt'], [4, 4], [1, 1]], addatlas='',
                                      transfo_message='do_as_I_said', force_myelin_same_space=False,
-                                     check_visualy_final_mask=True, check_visualy_each_img=False, overwrite_option=True, preftool='ITK')
+                                     check_visualy_final_mask=False, check_visualy_each_img=False, overwrite_option=True, preftool='ITK')
 
 
 ### Surface QC summary creation --------------------------------------------------------------------------------
