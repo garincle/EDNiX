@@ -434,6 +434,23 @@ def create_qc_figure(output_results, root_RS, snr_results, fd_jenkinson_array,
     except Exception as e:
         print(f"ERROR in create_qc_figure: {str(e)}")
         raise
+
+def read_fwhm_acf(fwhmx_txt):
+    """
+    Effective smoothness (mm) from the standard output of `3dFWHMx -acf` (saved as *_FWHMx.txt): line 1 is
+    the classic FWHM x y z combined (0 0 0 0 with -acf only), line 2 the ACF parameters a b c and the
+    effective FWHM in mm (last value). The .acf.txt file holds the ACF curve (radius, ACF values), not a
+    FWHM: its 4th column, read before, gave a unitless value (~0.2).
+    Returns NaN when the file is missing or malformed.
+    """
+    try:
+        rows = [line.split() for line in open(fwhmx_txt) if line.strip()]
+        val = float(rows[1][-1]) if len(rows) >= 2 else np.nan
+    except (OSError, ValueError, IndexError):
+        return np.nan
+    return val if np.isfinite(val) and val > 0 else np.nan
+
+
 def fd_jenkinson(in_file, rmax=80., out_file=None, out_array=True):
     """
     Jenkinson's framewise displacement (Jenkinson et al. 2002, as in FSL / C-PAC).
@@ -984,17 +1001,7 @@ def fMRI_QC(correction_direction, path_func, ID, dir_prepro_template_process, di
                 run_cmd.do(command, diary_file)
                 os.chdir(original_dir)
 
-                if ope(anat_file[:-7] + '.acf.txt'):
-                    df = pd.read_csv(anat_file[:-7] + '.acf.txt', sep=r'\s+',
-                                     names=["a", "b", "c", "combined_estimation"])
-                    fwhm_val = np.float64(df["combined_estimation"][1])
-
-                    if not np.isnan(fwhm_val):
-                        qc_values['fwhm'] = fwhm_val
-                    else:
-                        qc_values['fwhm'] = np.nan
-                else:
-                    qc_values['fwhm'] = np.nan
+                qc_values['fwhm'] = read_fwhm_acf(anat_file[:-7] + '_FWHMx.txt')
             else:
                 qc_values['fwhm'] = np.nan
         except Exception as e:
