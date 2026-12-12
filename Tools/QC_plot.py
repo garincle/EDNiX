@@ -1,41 +1,219 @@
+"""
+QC images of EDNiX (<BIDS>/QC/<check>/*.png and the PET / CT QC folders).
 
+One layout for every check: three rows (sagittal, coronal, axial) of seven slices taken inside the brain (bounding
+box of the image), so that a mouse brain fills the panels as a human brain does; voxel sizes respected (anisotropic
+rodent EPI), intensity window 1-99.5 percentiles of the brain, contour of the second image drawn on top:
+  - a mask or a label image: its outer boundary (yellow) and, for labels, the inner boundaries (thin, cyan),
+  - an intensity image (registration check): its brain edge (yellow) and one inner iso-intensity line (cyan),
+    instead of the default matplotlib levels of nilearn's add_contours, which drew many thin red lines.
+The title gives the check (folder), the file, what is in grey and what is in yellow. When the contour image cannot be
+drawn, the title says so in red (it used to be dropped silently).
+
+mosaic(img1, img2, fig) / mosaicB(img1, img2, fig): img1 in grey, contour of img2, written to fig (same calls as
+before). modalities/fMRI/plot_QC_func.plot_qc(brain, mask, out) uses the same function.
+"""
 import os
-from nilearn import plotting
-import matplotlib.pyplot as plt
+
+import numpy as np
+import nibabel as nib
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt                                    # noqa: E402
 
 opj = os.path.join
 opd = os.path.dirname
-ope = os.path.exists
+opb = os.path.basename
+
+N_CUTS = 7
+DPI = 150
+EDGE = '#ffd400'          # outer boundary
+INNER = '#00d0ff'         # inner boundaries / iso-line
+VIEWS = (('sagittal', 0), ('coronal', 1), ('axial', 2))
 
 
-def mosaic(img1,img2,fig):
+def _name(path):
+    return opb(str(path)).replace('.nii.gz', '').replace('.nii', '')
 
-    path_dir = opd(fig)
 
-    if not ope(path_dir):
-        os.mkdir(path_dir)
+def _load(path):
+    """canonical (RAS) image; 4D -> temporal mean"""
+    img = nib.as_closest_canonical(nib.load(str(path)))
+    data = np.asarray(img.dataobj, dtype=np.float32)
+    if data.ndim > 3:
+        data = data.reshape(data.shape[:3] + (-1,)).mean(axis=-1)
+    return nib.Nifti1Image(data, img.affine)
+
+
+def _on_grid(img, ref):
+    """img resampled on the grid of ref (nearest neighbour: masks / labels stay exact; enough for a contour)"""
+    if img.shape == ref.shape and np.allclose(img.affine, ref.affine, atol=1e-4):
+        return np.asarray(img.dataobj)
+    from nilearn.image import resample_to_img
+    return np.asarray(resample_to_img(img, ref, interpolation='nearest', force_resample=True,
+                                      copy_header=True).dataobj)
+
+
+def _otsu(values, nbins=256):
+    """Otsu threshold (between-class variance maximum) of a 1-D array, numpy only"""
+    values = values[np.isfinite(values)]
+    lo, hi = np.percentile(values, [0.5, 99.5])
+    if hi <= lo:                                # constant (binary mask): everything non-zero is foreground
+        return float(lo) - 1e-6 * max(abs(float(lo)), 1.0)
+    hist, edges = np.histogram(np.clip(values, lo, hi), bins=nbins, range=(lo, hi))
+    centres = 0.5 * (edges[:-1] + edges[1:])
+    w0 = np.cumsum(hist)
+    w1 = w0[-1] - w0
+    m0 = np.cumsum(hist * centres) / np.maximum(w0, 1)
+    m1 = (np.sum(hist * centres) - np.cumsum(hist * centres)) / np.maximum(w1, 1)
+    return float(centres[np.argmax(w0 * w1 * (m0 - m1) ** 2)])
+
+
+def _bbox(data, frac=1.0):
+    """bounding box (per axis: lo, hi) of the foreground (Otsu threshold: noise and air excluded)"""
+    nz = data[np.isfinite(data) & (data != 0)]
+    if nz.size == 0:
+        return [(0, s - 1) for s in data.shape]
+    thr = frac * _otsu(nz)                      # frac < 1: looser box (whole head for the crop)
+    fg = data > thr
+    if not fg.any():
+        return [(0, s - 1) for s in data.shape]
+    box = []
+    for ax in range(3):                         # per-slice counts: isolated noise voxels do not stretch the box
+        cnt = fg.sum(axis=tuple(a for a in range(3) if a != ax))
+        keep = np.flatnonzero(cnt >= 0.02 * cnt.max())
+        box.append((keep.min(), keep.max()))
+    return box
+
+
+def _cuts(lo, hi, n=N_CUTS):
+    """n slices evenly spread inside [lo, hi] (the extreme 10 % left out)"""
+    span = hi - lo
+    return np.unique(np.round(np.linspace(lo + 0.1 * span, hi - 0.1 * span, n)).astype(int))
+
+
+def _slice(data, axis, k):
+    return np.take(data, k, axis=axis)
+
+
+def _levels(cdata):
+    """('mask' | 'labels' | 'intensity', outer level, inner levels)"""
+    vals = np.unique(cdata[np.isfinite(cdata)])
+    if vals.size <= 2:
+        return 'mask', 0.5, []
+    if vals.size <= 512 and np.allclose(vals, np.round(vals)):
+        return 'labels', 0.5, []
+    nz = cdata[np.isfinite(cdata) & (cdata != 0)]
+    if nz.size == 0:
+        return 'intensity', 0.5, []
+    outer = _otsu(nz)                          # head / background edge
+    fg = nz[nz > outer]
+    inner = [_otsu(fg)] if fg.size > 100 else []  # main tissue-contrast edge inside the head
+    return 'intensity', outer, inner
+
+
+def _draw_contours(ax, c2d, kind, outer, inner, aspect_extent):
+    if kind == 'labels':
+        lab = c2d.astype(int)
+        edges = np.zeros(lab.shape, bool)
+        edges[:-1, :] |= lab[:-1, :] != lab[1:, :]
+        edges[:, :-1] |= lab[:, :-1] != lab[:, 1:]
+        edges &= lab > 0
+        ax.imshow(np.ma.masked_where(~edges.T, edges.T), cmap=matplotlib.colors.ListedColormap([INNER]),
+                  origin='lower', extent=aspect_extent, interpolation='nearest', alpha=0.8)
+        ax.contour((lab > 0).T.astype(float), levels=[0.5], colors=EDGE, linewidths=1.0, origin='lower',
+                   extent=aspect_extent)
+        return
+    ax.contour(c2d.T, levels=[outer], colors=EDGE, linewidths=1.0, origin='lower', extent=aspect_extent)
+    if inner:
+        ax.contour(c2d.T, levels=inner, colors=INNER, linewidths=0.6, origin='lower', extent=aspect_extent)
+
+
+def overlay(img1, img2, fig, title=None):
+    """img1 in grey (three views x N_CUTS slices inside the brain), contour of img2; img2=None or the same file:
+    image alone. Returns fig."""
+    os.makedirs(opd(fig) or '.', exist_ok=True)
+    bg = _load(img1)
+    data = np.asarray(bg.dataobj)
+    zooms = bg.header.get_zooms()[:3]
+    cdata, kind, outer, inner, err = None, None, None, [], ''
+    if img2 is not None and os.path.abspath(str(img2)) != os.path.abspath(str(img1)):
+        try:
+            cdata = _on_grid(_load(img2), bg)
+            kind, outer, inner = _levels(cdata)
+            if kind == 'intensity':                                 # smooth lines, no noise squiggles
+                from scipy.ndimage import gaussian_filter
+                cdata = gaussian_filter(cdata.astype(float), sigma=1.0)
+        except Exception as e:                                    # the image is still written, the title says why
+            cdata, err = None, f'contour image not drawn: {type(e).__name__}: {e}'
+    if cdata is None or kind == 'intensity':
+        box, cut_box = _bbox(data, frac=1 / 3), _bbox(data)
+    else:                                     # crop must also show a mask that spills outside the head
+        box = _bbox(np.maximum(data, (cdata > 0) * np.nanmax(data)), frac=1 / 3)
+        cut_box = _bbox((cdata > 0).astype(float))
+    nz = data[(data != 0) & np.isfinite(data)]
+    vmin, vmax = (np.percentile(nz, 1), np.percentile(nz, 99.5)) if nz.size else (0, 1)
+
+    crops = []
+    for vname, axis in VIEWS:
+        other = [a for a in range(3) if a != axis]
+        (l0, h0), (l1, h1) = box[other[0]], box[other[1]]
+        m0, m1 = max(2, int(0.08 * (h0 - l0))), max(2, int(0.08 * (h1 - l1)))
+        l0, h0 = max(0, l0 - m0), min(data.shape[other[0]] - 1, h0 + m0)
+        l1, h1 = max(0, l1 - m1), min(data.shape[other[1]] - 1, h1 + m1)
+        crops.append((l0, h0, l1, h1, (0, (h0 - l0 + 1) * zooms[other[0]], 0, (h1 - l1 + 1) * zooms[other[1]])))
+    # row heights follow each view's aspect ratio (no empty bands between rows)
+    ratios = [min(2.5, max(0.3, (e[3] - e[2]) / max(e[1] - e[0], 1e-6))) for *_, e in crops]
+    panel_w = 2.1
+    f, axes = plt.subplots(len(VIEWS), N_CUTS, figsize=(panel_w * N_CUTS, panel_w * sum(ratios) + 1.0),
+                           facecolor='black', gridspec_kw={'height_ratios': ratios}, squeeze=False)
+    for r, (vname, axis) in enumerate(VIEWS):
+        l0, h0, l1, h1, extent = crops[r]
+        cuts = _cuts(*cut_box[axis])
+        for c in range(N_CUTS):
+            ax = axes[r, c]
+            ax.set_facecolor('black')
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for s in ax.spines.values():
+                s.set_visible(False)
+            if c >= len(cuts):
+                continue
+            k = cuts[c]
+            sl = _slice(data, axis, k)[l0:h0 + 1, l1:h1 + 1]
+            ax.imshow(sl.T, cmap='gray', vmin=vmin, vmax=vmax, origin='lower', extent=extent,
+                      interpolation='nearest')
+            if cdata is not None:
+                _draw_contours(ax, _slice(cdata, axis, k)[l0:h0 + 1, l1:h1 + 1], kind, outer, inner, extent)
+            mm = (bg.affine @ np.r_[[k if a == axis else 0 for a in range(3)], 1])[axis]
+            ax.text(0.02, 0.98, f"{'xyz'[axis]}={mm:.1f}", color='white', fontsize=7, va='top',
+                    transform=ax.transAxes)
+            if axis != 0 and c == 0:
+                ax.text(0.02, 0.02, 'L', color='white', fontsize=8, transform=ax.transAxes)
+                ax.text(0.95, 0.02, 'R', color='white', fontsize=8, transform=ax.transAxes)
+        axes[r, 0].set_ylabel(vname, color='white')
+    check = opb(opd(os.path.abspath(fig)))
+    head = title or f'{check}  |  {_name(fig)}'
+    sub = f'grey: {_name(img1)}'
+    if cdata is not None:
+        sub += f'   yellow{" + cyan" if (inner or kind == "labels") else ""}: {_name(img2)} ({kind})'
+    f.suptitle(head + '\n' + sub, color='white', fontsize=10, y=0.995)
+    if err:
+        f.text(0.5, 0.005, err, color='red', ha='center', fontsize=9)
+    f.subplots_adjust(left=0.03, right=0.995, bottom=0.03, top=1 - 0.75 / f.get_figheight(), wspace=0.03, hspace=0.04)
+    f.savefig(fig, dpi=DPI, facecolor='black')
+    plt.close(f)
+    return fig
+
+
+def mosaic(img1, img2, fig):
+    """img1 in grey, contour of img2 (see overlay). Never fatal: a QC image that cannot be written is reported."""
     try:
-        display = plotting.plot_anat(img1,threshold='auto',display_mode='mosaic', dim=4)
-        display.add_contours(img2,linewidths=.2, colors=['red'])
-        display.savefig(fig)
-    except:
-        display = plotting.plot_anat(img2,threshold='auto',display_mode='mosaic', dim=4)
-        display.savefig(fig)
-
-    # Don't forget to close the display
-    display.close()
-    plt.close('all')
+        return overlay(img1, img2, fig)
+    except Exception as e:
+        print(f'WARNING: QC image {fig} not written: {type(e).__name__}: {e}')
+        return None
 
 
 def mosaicB(img1, img2, fig):
-    try:
-        display = plotting.plot_anat(img1, display_mode='mosaic', dim=4)
-        display.add_contours(img2, linewidths=.2, colors=['red'])
-        display.savefig(fig)
-    except:
-        display = plotting.plot_anat(img2, display_mode='mosaic', dim=4)
-        display.savefig(fig)
-
-    # Don't forget to close the display
-    display.close()
-    plt.close('all')
+    return mosaic(img1, img2, fig)

@@ -274,12 +274,10 @@ def Refimg_to_meanfMRI(MAIN_PATH, anat_func_same_space, BASE_SS_coregistr,TfMRI 
         with open(Prepro_fMRI_mask.replace('.nii.gz', '.json'), "w") as outfile:
             outfile.write(json_object)
 
-    if not ope(opj(bids_dir, 'QC')):
-        os.mkdir(opj(bids_dir, 'QC'))
-    if not ope(opj(bids_dir, 'QC', 'check_mask_fMRI')):
-        os.mkdir(opj(bids_dir, 'QC', 'check_mask_fMRI'))
+    # QC folder created where the png is written (was created under another name -> png lost)
+    os.makedirs(opj(bids_dir, 'QC', 'check_mask_fMRI'), exist_ok=True)
 
     ####plot the QC
     plot_QC_func.plot_qc(Mean_Image,
                          Prepro_fMRI_mask,
-                         opj(bids_dir, 'QC', 'check_fmri_mask', root_RS_ref + '_check_mask_fMRI.png'))
+                         opj(bids_dir, 'QC', 'check_mask_fMRI', root_RS_ref + '_check_mask_fMRI.png'))
