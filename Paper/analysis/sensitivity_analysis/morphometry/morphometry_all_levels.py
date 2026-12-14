@@ -124,7 +124,7 @@ from Paper.analysis.paper_style import SPECIES_COLORS  # noqa: E402
 # ═══════════════════════════════════════════════════════════════════════════════
 
 anesth_map = {}
-_db = pd.read_excel('/home/common/benhalab/CASCAD/EDNiX/databse_ednix_study.xlsx')
+_db = pd.read_excel('/srv/benhalab2/CASCAD/99_docs/metadata/databse_ednix_study.xlsx')
 _db.columns = _db.columns.str.strip()
 for _, _row in _db.iterrows():
     _sub = str(_row.get('subject', '')).strip()
