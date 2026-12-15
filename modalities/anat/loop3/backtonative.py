@@ -408,6 +408,52 @@ def _apply_final_skull_strip(imgtemplate, mask_path, ss_path,
         json.dump(sidecar, f, indent=3)
 
 
+
+def _sync_acpc_mask_from_manual(backtonative_mask, acpc_mask, img_ref,
+                                diary_file, sing_wb):
+    """
+    Make {ID}_space-acpc_mask.nii.gz identical to the manual backtonative mask.
+
+    Downstream steps read the final ACPC brain mask under the automatic name
+    ({ID}_space-acpc_mask.nii.gz): step 9 (_loop3 -> preFS.msk_RS), itk_3
+    (_200_Data_QC._itk_check_masks) and the anat QC (_16_anat_QC_SNR). Only the
+    automatic branch of apply() writes that file, so with a manual mask it was
+    either missing (crash in step 9) or a stale automatic mask (final SS anatomy
+    from the manual mask, FreeSurfer/fMRI masks from the automatic one).
+
+    The copy is refreshed whenever the content differs (not on mtime: a manual
+    mask restored with `cp -p` / rsync keeps an old mtime), then resampled onto
+    img_ref (no-op when the grids already match, the usual case since
+    _apply_final_skull_strip has resampled the manual mask onto imgtemplate,
+    which shares the img_ref grid). A JSON sidecar records the source.
+    """
+    import filecmp
+    if opi(acpc_mask) and filecmp.cmp(backtonative_mask, acpc_mask, shallow=False):
+        run_cmd.msg(
+            f'INFO: {opb(acpc_mask)} already equals the backtonative mask.',
+            diary_file, 'OKGREEN')
+        return
+
+    run_cmd.msg(
+        f'INFO: writing {opb(acpc_mask)} from the backtonative mask '
+        f'{opb(backtonative_mask)} (used by steps 9+ and QC).',
+        diary_file, 'OKGREEN')
+    shutil.copyfile(backtonative_mask, acpc_mask)
+    check_nii.resamp(acpc_mask, img_ref, 'msk', '', '', diary_file, sing_wb)
+    if not opi(acpc_mask):
+        nl = f'ERROR: could not write {acpc_mask} from {backtonative_mask}.'
+        run_cmd.msg(nl, diary_file, 'FAIL')
+        raise RuntimeError(nl)
+
+    sidecar = {
+        'Sources':     [backtonative_mask],
+        'Description': 'Final ACPC brain mask = manual backtonative mask (itk_3), '
+                       'resampled (nearest neighbour) on the ACPC reference grid.',
+    }
+    with open(acpc_mask.replace('.nii.gz', '.json'), 'w') as f:
+        json.dump(sidecar, f, indent=3)
+
+
 # =============================================================================
 # apply()
 # =============================================================================
@@ -471,6 +517,13 @@ def apply(ID, volumes_dir, masks_dir, labels_dir, bids_dir, info, listTimage,
                                 imgtemplate, backtonative_mask, ss_path,
                                 sing_afni, sing_wb, diary_file,
                                 mask_source_label='backtonative mask (manual)')
+
+                        # downstream steps read the automatic name: keep it in
+                        # sync with the manual mask (always, even when the SS
+                        # image was up to date)
+                        _sync_acpc_mask_from_manual(
+                            backtonative_mask, acpc_mask, img_ref,
+                            diary_file, sing_wb)
 
                     else:
                         # ---- Use automatic ACPC mask --------------------------------
