@@ -67,7 +67,7 @@ SUV_window = [84, 99]            # late window: 3 late frames (~17-19 of 31) on 
 Do_cut = False
 duration = 10
 
-Skip_step = [1,'pvc', 9]
+Skip_step = ['pvc', 9]
 _0_Pipeline_launcher.preprocess_pet(
     Skip_step, MAIN_PATH, bids_dir, species, allinfo_study_c, endpet, tracer,
     animalPosition, humanPosition, orientation,

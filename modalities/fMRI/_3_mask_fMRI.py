@@ -17,6 +17,35 @@ opi = os.path.isfile
 
 
 
+def check_manual_mask_header(mask, reference, diary_file):
+    """
+    A manual mask drawn on the mean image must have its header. Same matrix and voxel size but other axes
+    (e.g. RAS instead of LAS) and another field of view in mm: the mask was saved with a wrong header, 3dresample
+    would mirror and shift it, sometimes out of the brain. Error, with the way to correct it. Same axes but
+    a field of view more than one voxel away: warning. Another matrix (mask of another image): not checked.
+    """
+    m, r = nib.load(mask), nib.load(reference)
+    if m.shape[:3] != r.shape[:3]:
+        return
+    zoom = nib.affines.voxel_sizes(r.affine)
+    if not np.allclose(nib.affines.voxel_sizes(m.affine), zoom, rtol=0.02):
+        return
+    ends = np.array([(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]) * (np.array(r.shape[:3]) - 1)
+    box = [np.stack([c.min(0), c.max(0)]) for c in (nib.affines.apply_affine(x.affine, ends) for x in (m, r))]
+    shift = float(np.abs(box[0] - box[1]).max())
+    axes = [''.join(nib.aff2axcodes(x.affine)) for x in (m, r)]
+    if shift <= float(zoom.max()):
+        return
+    nl = (f'{mask} has the matrix of {reference} but another header: axes {axes[0]} / {axes[1]}, field of view '
+          f'{shift:.1f} mm away')
+    if axes[0] != axes[1]:
+        nl = ('ERROR: ' + nl + '. The resampled mask would be mirrored and misplaced. Check the mask over the mean image, '
+              'then give it the header of the mean image (same voxels, affine of the mean image, e.g. with nibabel).')
+        run_cmd.msg(nl, diary_file, 'FAIL')
+        raise ValueError(nl)
+    run_cmd.msg('WARNING: ' + nl + ': check the mask over the mean image.', diary_file, 'WARNING')
+
+
 def Refimg_to_meanfMRI(MAIN_PATH, anat_func_same_space, BASE_SS_coregistr,TfMRI , dir_prepro_raw_process, dir_prepro_raw_masks, dir_prepro_acpc_masks, dir_prepro_acpc_process,
                        dir_prepro_template_process, RS, nb_run, REF_int, ID, dir_transfo, brainmask, V_mask, W_mask, G_mask, WBG_mask, dilate_mask, n_for_ANTS, bids_dir,
                        costAllin, anat_subject, Method_mask_func, overwrite, type_of_transform, aff_metric_ants, extra_erode,
@@ -195,6 +224,7 @@ def Refimg_to_meanfMRI(MAIN_PATH, anat_func_same_space, BASE_SS_coregistr,TfMRI 
         nl = 'INFO: please delete' + final_mask + ' if you want retry to create a skulstripp images'
         run_cmd.msg(nl, diary_file, 'OKGREEN')
 
+        check_manual_mask_header(final_mask, Mean_Image, diary_file)
         command = (sing_afni + '3dresample' + overwrite + ' -input ' + final_mask + ' -master ' + Mean_Image +
                    ' -prefix ' + Prepro_fMRI_mask + ' -overwrite')
         run_cmd.do(command, diary_file)
