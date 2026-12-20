@@ -40,12 +40,72 @@ def test_methods_end_to_end(emu, method, normalize):
         assert abs(out[6:10, 6:10, 4][..., keep == 1].std() - 1) < 0.05
 
 
-def test_too_many_regressors_is_an_error(emu, monkeypatch):
-    out, keep, warn = emu.run('fMRIPrep_style', 'zscore', T=120, tr=1.0)
+def test_min_dof_rule():
+    assert N._check_dof(100, 40, 30, 'run', os.devnull) == 30
+    with pytest.raises(N.LowDofError):
+        N._check_dof(100, 40, 31, 'run', os.devnull)
+    assert N._check_dof(100, 40, 59, 'run', os.devnull, min_dof=None) == 1
+    with pytest.raises(N.LowDofError):
+        N._check_dof(100, 40, 60, 'run', os.devnull, min_dof=None)
+
+
+def test_too_few_degrees_of_freedom_excludes_the_run(emu):
+    # not an error: no residual, the run and the reason are returned to the pipeline
+    import modalities.fMRI._7_post_TTT as M
+    got = []
+    real = M.signal_regression
+    M.signal_regression = lambda *a, **k: got.append(real(*a, **k))
+    try:
+        out, keep, warn = emu.run('fMRIPrep_style', 'zscore', T=120, tr=1.0)
+    finally:
+        M.signal_regression = real
     assert out is None and any('degrees of freedom' in w for w in warn)
-    monkeypatch.setenv('EDNIX_STRICT', '1')
-    with pytest.raises(RuntimeError):
-        emu.run('fMRIPrep_style', 'zscore', T=120, tr=1.0)
+    assert list(got[0]) == ['sub-01_run-1_bold.nii.gz'] and '(< 30)' in got[0]['sub-01_run-1_bold.nii.gz']
+
+
+def test_low_dof_runs_dropped_for_every_method(tmp_path):
+    import json
+    from modalities.fMRI import _0_Pipeline_launcher as L
+    raw, a, b = (tmp_path / d for d in ('raw', 'postprocessed_rs', 'postprocessed_rs_fMRIPrep_style_GS'))
+    for d in (raw, a, b):
+        d.mkdir()
+    RS = ['sub-01_run-1_bold.nii.gz', 'sub-01_run-2_bold.nii.gz']
+    paths = ['/data/' + r for r in RS]
+    for r in (1, 2):
+        (raw / f'sub-01_run-{r}_bold_space-func_desc-fd.json').write_text(json.dumps(dict(n_volumes=300, n_censored=10, tr_s=2.0)))
+        np.savetxt(raw / f'sub-01_run-{r}_bold_space-func_desc-fd.1D', np.zeros(300))
+        (a / f'sub-01_run-{r}_bold_space-acpc-func_desc-fMRI_residual.nii.gz').write_text('x')
+    diary, warn = str(tmp_path / 'd.txt'), str(tmp_path / 'w.txt')
+    got = L._drop_low_dof_runs(paths, RS, {RS[0]: '12 degrees of freedom left (< 30)'}, str(raw), [str(a), str(b)], diary, warn)
+    assert got == ([paths[1]], [RS[1]], 1)
+    assert [p.name[:12] for p in a.iterdir()] == ['sub-01_run-2']
+    fd = raw / 'sub-01_run-1_bold_space-func_desc-fd.json'
+    assert json.loads(fd.read_text())['run_excluded'] and '(< 30)' in json.loads(fd.read_text())['exclusion_reason']
+    # relaunch from step 8: still left out; step 7 run again: decided again
+    args = (paths, RS, str(raw), 2.0, 0.5, 5.0, diary, warn)
+    assert L._drop_censored_runs(*args, step7_runs=False)[1] == [RS[1]]
+    assert L._drop_censored_runs(*args)[1] == RS
+    assert not json.loads(fd.read_text())['run_excluded'] and 'low_dof' not in json.loads(fd.read_text())
+
+
+def test_manual_mask_with_a_wrong_header_is_refused(tmp_path):
+    import nibabel as nib
+    from modalities.fMRI._3_mask_fMRI import check_manual_mask_header as check
+    d, diary = np.ones((20, 20, 10), np.uint8), str(tmp_path / 'd.txt')
+
+    def save(name, affine, data=d):
+        nib.save(nib.Nifti1Image(data, affine), str(tmp_path / name))
+        return str(tmp_path / name)
+    las = np.array([[-2., 0, 0, 30], [0, 2, 0, -20], [0, 0, 2, 0], [0, 0, 0, 1]])
+    ras = np.array([[2., 0, 0, -30], [0, 2, 0, -20], [0, 0, 2, 0], [0, 0, 0, 1]])      # flipped sign: 22 mm away
+    ok = np.array([[2., 0, 0, -8], [0, 2, 0, -20], [0, 0, 2, 0], [0, 0, 0, 1]])        # other axes, same field of view
+    moved = las + np.array([[0, 0, 0, 6.], [0] * 4, [0] * 4, [0] * 4])
+    ref = save('mean.nii.gz', las)
+    with pytest.raises(ValueError, match='RAS / LAS'):
+        check(save('bad.nii.gz', ras), ref, diary)
+    for name, aff in (('same', las), ('ok', ok), ('moved', moved)):
+        check(save(name + '.nii.gz', aff), ref, diary)
+    check(save('other_grid.nii.gz', ras, np.ones((10, 10, 10), np.uint8)), ref, diary)
 
 
 def test_exterior_csf_is_not_a_parameter():
@@ -89,8 +149,9 @@ def test_high_pass_only_keeps_the_high_frequencies(emu):
 
 @pytest.mark.parametrize('method', ['Grandjean', 'fMRIPrep_style'])
 def test_header_tr_different_from_the_analysis_tr_is_refused(emu, method):
-    out, keep, warn = emu.run(method, 'Skip', header_tr=1.0)
-    assert out is None and any('wrong frequencies' in w for w in warn)
+    # an error of step 7 other than the degrees of freedom stops the job, EDNIX_STRICT or not
+    with pytest.raises(RuntimeError, match='step 7 failed for 1 run.*wrong frequencies'):
+        emu.run(method, 'Skip', header_tr=1.0)
 
 
 def test_header_tr_units(tmp_path):

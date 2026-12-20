@@ -1,5 +1,13 @@
 # Changelog
 
+## fMRI: runs without enough degrees of freedom excluded, high-pass only, V1 seed, manual mask header, December 2026
+
+- **Degrees of freedom**: a run left with fewer than 30 degrees of freedom at step 7 (uncensored volumes - regressors - filter regressors; new parameter `run_min_dof`) is now excluded like a run with too much censoring: no residual, `run_excluded` and `exclusion_reason` in its FD json, steps 8-11 and 13 without it, QC of step 12 kept. The exclusion holds for every denoising method (same runs with and without GSR): step 7 now runs for all the methods before step 8. Before, only a negative or null count was detected, the run was logged as failed and step 8 stopped the whole job on its missing residual (Mouse, Zhu). Any other error of step 7 now stops the job at step 7 with its cause, whatever `EDNIX_STRICT` says.
+- **Band**: the func launchers use `band='0.01'` (high-pass only) again instead of `'0.01 0.25'`. At short TR the low-pass took more degrees of freedom than the censored runs had (TR 1 s: 74 of 110 volumes). The frequencies kept therefore go up to the Nyquist of each dataset. **Results change at TR < 2 s: step 7 and later.**
+- **Seeds**: V1 (131, `['EDNIxCSC', 3]`) added to the retrosplenial seed of the func launchers (not Bat, which has no EDNiX atlas).
+- **Manual functional mask (step 3)**: a `*_final_mask` with the matrix and voxel size of the mean image but other axes and another field of view (header lost when the mask was saved) is refused: it was mirrored and shifted by `3dresample`, up to 80 mm in two dog datasets. Same axes but more than one voxel away: warning.
+- **PET**: `Launcher_fdg_Macaque_FDG_Garin.py` runs step 1 (`Skip_step = ['pvc', 9]`, as the other PET launchers); its outputs were missing after a reset.
+
 ## fMRI: aCompCor components chosen on the analysis band, December 2026
 
 - The WM / CSF time series of aCompCor were only high-passed before the PCA, while the regression keeps the band (`'0.01 0.25'` since #147). At TR < 2 s the components followed the noise above 0.25 Hz that the filter removes anyway, and captured less in-band noise (same mechanism as the old pre-filter issue). `_tissue_timeseries` now also removes the frequencies above the low-pass (orthonormal DCT-II on all volumes, `_lowpass_dct`) before the high-pass and the PCA. No change when the low-pass is at or above Nyquist (TR 2 s datasets: identical results). **Results change: step 7 and later for TR < 2 s.**

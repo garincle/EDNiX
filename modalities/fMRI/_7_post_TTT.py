@@ -307,17 +307,24 @@ def _check_header_tr(path, tr_sec, tol=1e-3):
                          f'or the header (3drefit -TR {tr_sec:g} {path}).')
 
 
-def _check_dof(n_kept, n_regressors, n_filter, label, diary_file):
+MIN_DOF = 30                # degrees of freedom a run must keep after the regression and the temporal filter
+
+
+class LowDofError(ValueError):
+    """Too few degrees of freedom left after the denoising: the run is excluded, it is not a failure."""
+
+
+def _check_dof(n_kept, n_regressors, n_filter, label, diary_file, min_dof=MIN_DOF):
     """
-    Degrees of freedom left after regression. Raises if none are left (the residual
-    would be meaningless); warns below 20 % of the uncensored volumes.
+    Degrees of freedom left after regression. Raises LowDofError below min_dof (None: only when none
+    are left, the residual would be meaningless); warns below 20 % of the uncensored volumes.
     """
     dof = n_kept - n_regressors - n_filter
+    min_dof = max(1, int(min_dof or 1))
     msg = (f'{label}: {n_kept} uncensored volumes - {n_regressors} regressors - '
            f'{n_filter} filter regressors = {dof} degrees of freedom left')
-    if dof <= 0:
-        raise ValueError(msg + '. Reduce the regressors (fewer aCompCor components, no global signal, '
-                               'high-pass only) or use longer runs.')
+    if dof < min_dof:
+        raise LowDofError(f'{msg} (< {min_dof})')
     run_cmd.msg(('WARNING: ' if dof < 0.2 * n_kept else 'INFO: ') + msg,
                 diary_file, 'WARNING' if dof < 0.2 * n_kept else 'OKGREEN')
     return dof
@@ -378,7 +385,13 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                       acompcor_variance=0.50,
                       acompcor_max=15,
                       acompcor_gm_distance=compcor_masks.DEFAULT_DISTANCE,
-                      acompcor_exclude_censored=True):
+                      acompcor_exclude_censored=True,
+                      min_dof=MIN_DOF):
+    """
+    Denoising of every run. Returns {run: reason} for the runs left without a residual because fewer
+    than min_dof degrees of freedom remain (the caller excludes them). Any other error is logged run by
+    run, then raised at the end of the step: the next steps need the residual of every other run.
+    """
 
     run_cmd.msg(
         '##  Working on step 7 (function: _7_post_TTT).  ##',
@@ -423,7 +436,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
         '-GS':   (extract_GS,           brain_mask),
         '_Vc':   (extract_Vc,           opj(dir_prepro_orig_masks, 'Vmask.nii.gz')),
     }
-    failed_runs = []
+    failed_runs, low_dof = [], {}
 
     # =========================================================================
     # LOOP 1 — QC statistics + nuisance signal extraction + bandpass regressors
@@ -526,7 +539,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
             run_cmd.do(command, diary_file)
             _write_json(residual, func_input,
                         "Bypass copy — post_treatment_method='None' (no denoising).", command)
-        return
+        return low_dof
 
     for run_idx in range(int(nb_run)):
 
@@ -627,7 +640,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                 n_poly = 1 + int(1 + n_trs * tr_sec / 150.0)       # 3dDeconvolve -polort A
                 _check_dof(_n_kept(censore1D, n_trs), 12 + n_tissue + n_poly,
                            _n_filter_regressors(n_trs, tr_sec, hp_cutoff, lp_cutoff),
-                           f'{root_RS} (AFNI)', diary_file)
+                           f'{root_RS} (AFNI)', diary_file, min_dof)
 
                 # logged and checked like every other command (subprocess bypassed the log)
                 for f_ in (xmat, xmat_nocensor):
@@ -713,7 +726,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                 n_reg = n_reg[1] if n_reg[0] == n_trs else n_reg[0]
                 _check_dof(_n_kept(censore1D, n_trs), 3 + n_reg,          # 3dTproject default polort 2
                            _n_filter_regressors(n_trs, tr_sec, hp_cutoff, lp_cutoff),
-                           f'{root_RS} (Grandjean)', diary_file)
+                           f'{root_RS} (Grandjean)', diary_file, min_dof)
 
                 # Simultaneous bandpass + regression + optional smoothing
                 fwhm_str    = str(blur) if blur > 0 else '0'
@@ -939,7 +952,7 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
 
                 _check_dof(_n_kept(censore1D, n_trs), 1 + len(regressors),
                            _n_filter_regressors(n_trs, tr_sec, hp_cutoff, lp_cutoff),
-                           f'{root_RS} (fMRIPrep_style)', diary_file)
+                           f'{root_RS} (fMRIPrep_style)', diary_file, min_dof)
                 del data
 
                 # ---- Save full regressor matrix as TSV (for QC / audit) ----
@@ -994,6 +1007,12 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
                     f'Unknown post_treatment_method: "{post_treatment_method}". '
                     f'Expected one of: fMRIPrep_style, Grandjean, AFNI, None.')
 
+        except LowDofError as exc:
+            low_dof[RS[run_idx]] = str(exc)
+            run_cmd.msg(f'WARNING: no residual for run {RS[run_idx]}: {exc}', diary_file, 'WARNING')
+            if ope(residual):
+                os.remove(residual)          # no stale residual of a previous execution
+
         except Exception as exc:
             # The error is logged with its traceback and the run is reported at the end.
             # (A copy of the input named *_3dDeconvolve_failed was written instead: no step
@@ -1009,19 +1028,15 @@ def signal_regression(dir_prepro_orig_process, dir_RS_ICA_native,
             # Always restore working directory, success or failure
             os.chdir(original_dir)
 
-        # Warn if residual was not produced
-        if not ope(residual):
-            run_cmd.msg(
-                f'WARNING: residual not found after processing run '
-                f'{RS[run_idx]} — check logs.',
-                diary_file, 'WARNING')
+        # A command that failed without raising (EDNIX_STRICT=0) leaves no residual
+        if not ope(residual) and RS[run_idx] not in low_dof and RS[run_idx] not in [r for r, _ in failed_runs]:
+            failed_runs.append((RS[run_idx], 'residual not written, see the failed command above'))
 
     if failed_runs:
         summary = '; '.join(f'{r}: {e}' for r, e in failed_runs)
-        if os.environ.get('EDNIX_STRICT', '0') == '1':
-            raise RuntimeError(f'step 7 failed for {len(failed_runs)} run(s): {summary}')
-        run_cmd.msg(f'ERROR: step 7 failed for {len(failed_runs)} run(s), which have no residual '
-                    f'and will fail in the next steps: {summary}', diary_file, 'FAIL')
+        run_cmd.msg(f'ERROR: step 7 failed for {len(failed_runs)} run(s): {summary}', diary_file, 'FAIL')
+        raise RuntimeError(f'step 7 failed for {len(failed_runs)} run(s): {summary}')
+    return low_dof
 
 
 # =============================================================================

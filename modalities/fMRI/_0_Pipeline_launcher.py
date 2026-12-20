@@ -253,11 +253,12 @@ def post_treatment_dirs(rank, method, dir_prepro_orig_postprocessed, dir_prepro_
 
 
 def _drop_censored_runs(list_RS, RS, dir_prepro_raw_process, TR_val, run_max_censored, run_min_minutes,
-                        diary_file, diary_WARNING):
+                        diary_file, diary_WARNING, step7_runs=True):
     """
     Runs kept for steps 7-11 and 13: the runs whose censoring (FD file of step 1) leaves too little data
     are dropped (fd_censor.run_exclusion). The decision is written in the FD json of the run (read by the
-    QC of step 12 and the QC report). Returns (list_RS, RS, nb_run) of the kept runs.
+    QC of step 12 and the QC report). Returns (list_RS, RS, nb_run) of the kept runs. step7_runs=False
+    (7 in Skip_step): the runs an earlier step 7 left out for their degrees of freedom stay left out.
     """
     keep_list, keep_rs = [], []
     for path, name in zip(list_RS, RS):
@@ -271,18 +272,49 @@ def _drop_censored_runs(list_RS, RS, dir_prepro_raw_process, TR_val, run_max_cen
             continue
         excluded, reason = fd_censor.run_exclusion(info, info.get('tr_s') or TR_val,
                                                    run_max_censored, run_min_minutes)
-        if info.get('run_excluded') != excluded or info.get('exclusion_reason', '') != reason:
+        source = 'FD censoring of step 1'
+        stale = step7_runs and info.pop('low_dof', None) is not None      # step 7 decides again
+        if not excluded and info.get('low_dof'):
+            excluded, reason, source = True, info['low_dof'], 'degrees of freedom of step 7'
+        if stale or info.get('run_excluded') != excluded or info.get('exclusion_reason', '') != reason:
             info.update(run_excluded=bool(excluded), exclusion_reason=reason)
             with open(fd_json, 'w') as fh:
                 json.dump(info, fh, indent=2)
         if excluded:
-            nl = f'WARNING: run {root} left out of steps 7-11 and 13: {reason} (FD censoring of step 1).'
+            nl = f'WARNING: run {root} left out of steps 7-11 and 13: {reason} ({source}).'
             run_cmd.msg(nl, diary_file, 'WARNING')
             diaryfile.create(diary_WARNING, nl)
         else:
             keep_list.append(path)
             keep_rs.append(name)
     return keep_list, keep_rs, len(keep_list)
+
+
+def _drop_low_dof_runs(list_RS, RS, low_dof, dir_prepro_raw_process, residual_dirs, diary_file, diary_WARNING):
+    """
+    Runs kept for steps 8-11 and 13: those of low_dof ({run: reason}, from step 7) are dropped for every
+    denoising method, so that the methods are compared on the same runs. The decision is written in the FD
+    json of the run like a censoring exclusion; the residual another method wrote for the run is removed.
+    Returns (list_RS, RS, nb_run) of the kept runs.
+    """
+    for name, reason in low_dof.items():
+        root = extract_filename(name)
+        nl = f'WARNING: run {root} left out of steps 8-11 and 13 for every denoising method: {reason}.'
+        run_cmd.msg(nl, diary_file, 'WARNING')
+        diaryfile.create(diary_WARNING, nl)
+        fd_json = opj(dir_prepro_raw_process, root + '_space-func_desc-fd.json')
+        if ope(fd_json):
+            with open(fd_json) as fh:
+                info = json.load(fh)
+            info.update(run_excluded=True, exclusion_reason=reason, low_dof=reason)
+            with open(fd_json, 'w') as fh:
+                json.dump(info, fh, indent=2)
+        for folder in residual_dirs:
+            residual = opj(folder, root + '_space-acpc-func_desc-fMRI_residual.nii.gz')
+            if ope(residual):
+                os.remove(residual)
+    kept = [(path, name) for path, name in zip(list_RS, RS) if name not in low_dof]
+    return [p for p, _ in kept], [n for _, n in kept], len(kept)
 
 
 def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
@@ -305,7 +337,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     acompcor_gm_distance=2.0, acompcor_exclude_censored=True,
                     motion_mask='None', motion_mask_erode=3, motion_method='ants',
                     fd_threshold='auto', fd_brain_volume_cm3='auto', fd_level='loose', fd_censor_prev=False,
-                    run_max_censored=0.5, run_min_minutes=5.0,
+                    run_max_censored=0.5, run_min_minutes=5.0, run_min_dof=30,
                     selected_atlases_matrix='all', wanted_level_matrix='all', matrix_fit=['covariance', 'correlation', 'partial correlation'],
                     selected_atlases_SBA='default', panda_files_SBA='default',
                     SBAspace=['func', 'anat', 'atlas'], erod_seed=True, smoothSBA=False, roi_erosion=0.5,
@@ -491,6 +523,10 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
         A run of at least this duration (default 5 min, Power et al. 2014) with less than this duration left
         after censoring is left out in the same way. Runs shorter than this by design are judged on
         run_max_censored only. None: no limit. Both use the FD file of step 1 (no file: the run is kept).
+    run_min_dof : int or None, optional
+        Degrees of freedom a run must keep at step 7 (default 30): uncensored volumes - regressors - regressors
+        of the temporal filter. A run below it for one denoising method is left out of steps 8-11 and 13 for
+        all of them; its QC (step 12) is still written. None: only the runs with none left.
     extract_WM, extract_Vc, extract_GS : bool, optional
         Nuisance signals of the white matter (Wmask), the ventricles (Vmask) and the brain (global
         signal). They select the regressors of the 'AFNI' method only. 'Grandjean' always uses the mean
@@ -1182,7 +1218,7 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                     list_RS_qc, RS_qc, nb_run_qc = list_RS, RS, nb_run
                     list_RS, RS, nb_run = _drop_censored_runs(list_RS, RS, dir_prepro_raw_process, TR_val,
                                                               run_max_censored, run_min_minutes,
-                                                              diary_file, diary_WARNING)
+                                                              diary_file, diary_WARNING, step7_runs=7 not in Skip_step)
                     skip_here = set(Skip_step)
                     if nb_run == 0:                       # every run of the session left out: no denoising / maps
                         skip_here |= {7, 8, 9, 10, 11, 13}
@@ -1213,12 +1249,14 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
                         else:
                             smoothSBA_mm = fwhm
 
-                    # Steps 7-11 once per denoising method; the first method writes the usual folders,
+                    # Step 7 for every denoising method, then steps 8-11 once per method on the runs that
+                    # every method could denoise (run_min_dof); the first method writes the usual folders,
                     # the others the same folders suffixed with their name (post_treatment_dirs).
                     method_dirs = [(method,) + post_treatment_dirs(rank, method, dir_prepro_orig_postprocessed,
                                                                    dir_prepro_acpc_postprocessed,
                                                                    dir_prepro_template_postprocessed)
                                    for rank, method in enumerate(post_treatment_methods)]
+                    low_dof = {}
                     for rank, (method, pp_orig, pp_acpc, pp_template, stats_name, qc_name) in enumerate(method_dirs):
                         if len(method_dirs) > 1:
                             run_cmd.msg(f'INFO: denoising method {rank + 1}/{len(method_dirs)}: {method} '
@@ -1232,13 +1270,29 @@ def preprocess_fmri(Skip_step, MAIN_PATH, bids_dir,
 
                         else:
                             method7, extract_GS7 = step7_method(method, extract_GS)
-                            _7_post_TTT.signal_regression(dir_prepro_orig_process, dir_RS_ICA_native, dir_prepro_orig_masks, dir_prepro_raw_process,
+                            low = _7_post_TTT.signal_regression(dir_prepro_orig_process, dir_RS_ICA_native, dir_prepro_orig_masks, dir_prepro_raw_process,
                                                           nb_run, RS, blur_mm, TR_val, ICA_cleaning, extract_WM, normalize, ID, method7,
                                                           False, band, extract_Vc, extract_GS7, pp_orig, dir_prepro_raw_matrices, overwrite, sing_afni, sing_fsl, diary_file,
                                                           acompcor_mode=acompcor_mode, acompcor_n_fixed=acompcor_n_fixed,
                                                           acompcor_variance=acompcor_variance, acompcor_max=acompcor_max,
                                                           acompcor_gm_distance=acompcor_gm_distance,
-                                                          acompcor_exclude_censored=acompcor_exclude_censored)
+                                                          acompcor_exclude_censored=acompcor_exclude_censored,
+                                                          min_dof=run_min_dof)
+                            low_dof.update({k: v for k, v in (low or {}).items() if k not in low_dof})
+
+                    if low_dof:
+                        list_RS, RS, nb_run = _drop_low_dof_runs(list_RS, RS, low_dof, dir_prepro_raw_process,
+                                                                 [m[1] for m in method_dirs], diary_file, diary_WARNING)
+                        if nb_run == 0:
+                            skip_here |= {8, 9, 10, 11, 13}
+                            nl = f'WARNING: {ID} session {Session}: no run left after step 7, steps 8-11 and 13 skipped.'
+                            run_cmd.msg(nl, diary_file, 'WARNING')
+                            diaryfile.create(diary_WARNING, nl)
+
+                    for rank, (method, pp_orig, pp_acpc, pp_template, stats_name, qc_name) in enumerate(method_dirs):
+                        if len(method_dirs) > 1:
+                            run_cmd.msg(f'INFO: steps 8-11, denoising method {rank + 1}/{len(method_dirs)}: {method} '
+                                        f'(outputs in {opb(pp_orig)}, {stats_name})', diary_file, 'HEADER')
 
                         if 8 in skip_here:
                             nl = 'skip step ' + str(8)

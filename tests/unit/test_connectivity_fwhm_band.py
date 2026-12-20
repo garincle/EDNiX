@@ -41,4 +41,4 @@ def test_func_launchers_same_band():
     assert files
     for f in files:
         bands = re.findall(r"\bband\s*=\s*'([^']*)'", open(f).read())
-        assert bands == ['0.01 0.25'], (os.path.basename(f), bands)
+        assert bands == ['0.01'], (os.path.basename(f), bands)
