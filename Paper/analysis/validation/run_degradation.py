@@ -16,10 +16,16 @@ step 11 is computed again (same smoothing, seed, mask). v = temporal variance of
              NEGATIVE CONTROL: the selection looks for what the species share and cannot tell such an artefact
              from biology; it is expected to keep these runs. This is the limit of the method, to be reported.
   short      only the first part of the run is kept; level = fraction of the volumes
+  empty      the run is replaced by white noise of the same variance, smoothed like the data: no signal at all.
+             Smoothing alone correlates the seed with its neighbours in every run of every species, so an empty
+             run still resembles the target; mean_score_degraded says how much
+  global     one white time course added to the whole brain (global signal: respiration, arousal); level = added
+             variance / v of the smoothed data
   none       nothing is changed (check: the labels must then be kept at chance level)
 
 Per degradation and level, over n_draws random draws of the degraded half:
   kept_degraded     share of degraded runs among the kept runs (chance: their share in the pool)
+  mean_score_clean, mean_score_degraded   r with the final criterion of the selection, mean over the runs
   auc               probability that a clean run has a better final score than a degraded one (chance 0.5)
   p_random          one-sided, exact randomization: under the null the draw does not change which runs are kept,
                     so the number of degraded runs kept is hypergeometric (n_null Monte-Carlo sums over datasets
@@ -57,6 +63,8 @@ CONDITIONS = (("none", 0.0),
               ("noise", 1.0), ("noise", 4.0), ("noise", 16.0),
               ("artefact", 0.25), ("artefact", 1.0), ("artefact", 4.0),
               ("short", 0.5), ("short", 0.25), ("short", 0.1),
+              ("empty", 1.0),
+              ("global", 0.25), ("global", 1.0), ("global", 4.0),
               ("shared", 0.25), ("shared", 1.0), ("shared", 4.0))
 BURST_FRACTION = 0.10            # volumes hit by a burst
 BURST_DECAY = 0.6                # amplitude kept from one volume to the next
@@ -111,15 +119,20 @@ def degraded_maps(run, fwhm, conditions, key, region_field):
     """{condition: seed map (image)} of one run."""
     n, m, s = run["n"], run["mask"], run["seed"]
     var_smooth = float(run["brain"].var(0).mean())
+    brain_shape = run["brain"].shape
     unit, out = {}, {}
 
     def added(kind):
         """(brain, seed) time series of the degradation at level 1."""
         rng = _rng(kind, *key)
-        if kind == "noise":
+        if kind in ("noise", "empty"):
             g = rng.normal(size=run["data"].shape).astype(np.float32) * run["data"].std(axis=3, keepdims=True)
             g = rh.smooth(g, run["affine"], fwhm)
             return g[m].T.astype(np.float64), g[s].T.astype(np.float64).mean(1)
+        if kind == "global":
+            c = rng.normal(size=n)
+            c = (c - c.mean()) / c.std() * np.sqrt(var_smooth)
+            return np.repeat(c[:, None], brain_shape[1], axis=1), c
         f = random_pattern(run, rng) if kind == "artefact" else region_field
         c = burst_course(n, rng) * np.sqrt(var_smooth)
         return np.outer(c, f[m]), c * f[s].mean()
@@ -129,6 +142,8 @@ def degraded_maps(run, fwhm, conditions, key, region_field):
         if kind == "short":
             k = max(MIN_VOLUMES_SHORT, int(round(level * n)))
             brain, ts = brain[:k], ts[:k]
+        elif kind == "empty":
+            brain, ts = added(kind)
         elif kind != "none":
             if kind not in unit:
                 unit[kind] = added(kind)
@@ -206,6 +221,8 @@ def one_draw(st, profiles, condition, draw, n_random=200):
         rows.append(dict(degradation=condition[0], level=condition[1], draw=draw, dataset=lab,
                          species=st["species_of_label"][lab], n_runs=len(keys), n_degraded=n1, n_kept=n_keep,
                          n_kept_degraded=int((in_kept & is_bad).sum()), auc=auc,
+                         mean_score_clean=float(np.nanmean(score[~is_bad])),
+                         mean_score_degraded=float(np.nanmean(score[is_bad])),
                          recovery_kept=recovery(np.flatnonzero(in_kept)), recovery_random=float(np.nanmean(rnd)),
                          recovery_oracle=float(np.nanmean(orc))))
     return rows
@@ -241,6 +258,7 @@ def _summary(g, n_null, rng):
     room = m["recovery_oracle"] - m["recovery_random"]
     return pd.Series(dict(
         kept_degraded=share.mean(), chance=(g["n_degraded"] / g["n_runs"]).mean(), auc=g["auc"].mean(),
+        mean_score_clean=g["mean_score_clean"].mean(), mean_score_degraded=g["mean_score_degraded"].mean(),
         p_random=float((1 + np.sum(lo <= share.sum() + 1e-9)) / (n_null + 1)), **m,
         share_recovered=(m["recovery_kept"] - m["recovery_random"]) / room if room > 0.01 else np.nan))
 
