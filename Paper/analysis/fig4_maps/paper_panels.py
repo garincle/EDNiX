@@ -433,7 +433,8 @@ def site_gap_lines(ss, sib):
     same / different species, gap and its species-label permutation P; random runs of the same size (median
     [5-95 %]); erosion P (one-sided, selected gap lower than random runs)."""
     out = ["", "== Panel e (bars): r same species (other site) / different species, gap and its P",
-           "   P gap: species labels shuffled over the datasets (siblings); random runs: same number of runs per "
+           "   P gap: species labels shuffled over the datasets, residuals recomputed with the shuffled labels "
+           "(siblings); random runs: same number of runs per "
            "dataset drawn at random (phylogeny draws); erosion P: one-sided, selected gap lower than random runs"]
     for kind, name in (("raw", "profiles"), ("res", "residuals")):
         rnd = np.asarray(ss[("random", kind)]["gap"], float)

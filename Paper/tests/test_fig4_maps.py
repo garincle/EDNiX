@@ -203,6 +203,53 @@ def test_sibling_test_null():
     assert fs.sibling_test(noise, sp, 2000, rng)["p_hits"] > 0.05
 
 
+def _no_structure(rng, sp, n_val=30):
+    """Dataset profiles = one common profile + independent noise: NO species structure."""
+    from Paper.analysis.fig4_maps import stats as fs
+    C = rng.normal(size=n_val)
+    return {d: fs.z(0.72 * C + rng.normal(size=n_val)) for d in sp}
+
+
+def test_loso_residuals_match_fixed_reference():
+    from Paper.analysis.fig4_maps import stats as fs
+    rng = np.random.default_rng(4)
+    sp = {d: s for d, s in enumerate("AABBCCCDEFG")}
+    sps = sorted(set(sp.values()))
+    P, S = _no_structure(rng, sp), _no_structure(rng, sp)
+    _, Cs = fs.commons(P, sp, sps)
+    R = fs.loso_residuals(S, P, sp, sps)
+    for d in sp:
+        assert np.allclose(R[d], fs.resid(S[d], Cs[sp[d]]))
+
+
+def test_residual_sibling_test_is_calibrated():
+    """No species structure: P <= 0.05 must occur in about 5 % of the data sets on the residuals. With the
+    residuals of the true labels kept fixed (test before 2026-12-22) it occurs in about half of them."""
+    from Paper.analysis.fig4_maps import stats as fs
+    rng = np.random.default_rng(11)
+    sp = {d: s for d, s in enumerate("AABBCCCDDEFG")}
+    sps = sorted(set(sp.values()))
+    n, fixed, redone = 100, 0, 0
+    for _ in range(n):
+        P = _no_structure(rng, sp)
+        _, Cs = fs.commons(P, sp, sps)
+        fixed += fs.sibling_test({d: fs.resid(P[d], Cs[sp[d]]) for d in P}, sp, 99, rng)["p_gap"] <= 0.05
+        redone += fs.sibling_test(P, sp, 99, rng, resid_ref=P)["p_gap"] <= 0.05
+    assert redone <= 11, redone              # binomial(100, 0.05): P(> 11) = 0.004
+    assert fixed >= 25, fixed
+
+
+def test_residual_sibling_test_keeps_power():
+    from Paper.analysis.fig4_maps import stats as fs
+    rng = np.random.default_rng(12)
+    sp = {d: s for d, s in enumerate("AABBCCCDDEFG")}
+    C = rng.normal(size=30)
+    pat = {s: rng.normal(size=30) for s in set(sp.values())}
+    P = {d: fs.z(C + pat[s] + 0.3 * rng.normal(size=30)) for d, s in sp.items()}
+    r = fs.sibling_test(P, sp, 999, rng, resid_ref=P)
+    assert r["p_gap"] < 0.01 and r["p_hits"] < 0.01 and r["hits"] == r["n_sibling"] == 9
+
+
 def test_dataset_tip_k_rewards_agreement():
     """K with the datasets as tips is higher when the datasets of a species agree."""
     from Paper.analysis.fig4_maps import stats as fs

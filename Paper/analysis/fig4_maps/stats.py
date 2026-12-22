@@ -254,24 +254,63 @@ def dataset_cov(sp_list, sps, Cphy, eps):
 
 def kmult_perm(Y, C, n_perm, rng):
     """K on C and its null over n_perm random permutations of the rows (tips).
-    P = (1 + #null >= obs) / (n_perm + 1)."""
-    obs = kmult_cov(Y, C)
-    null = np.array([kmult_cov(Y[rng.permutation(len(Y))], C) for _ in range(n_perm)])
+    P = (1 + #null >= obs) / (n_perm + 1).
+    Y: matrix tips x values, or a function perm -> matrix (row i = dataset perm[i] placed on tip i) when the
+    rows depend on the species they are assigned to (residuals vs a LOSO common profile, see sibling_test)."""
+    make = Y if callable(Y) else (lambda p: Y[p])
+    n = len(C)
+    obs = kmult_cov(make(np.arange(n)), C)
+    null = np.array([kmult_cov(make(rng.permutation(n)), C) for _ in range(n_perm)])
     return obs, p_high(null, obs), null
 
 
-def sibling_test(prof, sp_of_ds, n_perm=9999, rng=None):
+def loso_residuals(prof, ref, labels, sps):
+    """Residuals of the dataset profiles after regression on the LOSO common profile of the species each
+    dataset is ASSIGNED to. prof {d: vector}: profiles to residualise; ref {d: vector}: profiles the common
+    is built from (the all-runs maps, whatever the group of runs in prof); labels {d: species}.
+    Identical to resid(prof[d], commons(ref, labels, sps)[1][labels[d]])."""
+    ds_ = sorted(prof)
+    Y, X = np.vstack([prof[d] for d in ds_]), np.vstack([ref[d] for d in ds_])
+    if not (np.isfinite(Y).all() and np.isfinite(X).all()):
+        Cs = commons({d: ref[d] for d in ds_}, labels, sps)[1]
+        return {d: resid(prof[d], Cs[labels[d]]) for d in ds_}
+    lab = np.array([list(sps).index(labels[d]) for d in ds_])        # same computation without NaN handling
+    S = np.vstack([np.median(X[lab == k], axis=0) for k in range(len(sps))])
+    C = np.vstack([np.median(np.delete(S, k, axis=0), axis=0) for k in range(len(sps))])
+    C = ((C - C.mean(1, keepdims=True)) / C.std(1, keepdims=True))[lab]
+    slope = ((Y - Y.mean(1, keepdims=True)) * C).sum(1) / (C ** 2).sum(1)
+    return dict(zip(ds_, Y - slope[:, None] * C))
+
+
+def sibling_test(prof, sp_of_ds, n_perm=9999, rng=None, resid_ref=None):
     """Sibling hits (datasets whose most similar other dataset is of their own species) and
     the gap r same species - r between species, with their null: species labels shuffled
-    over the datasets (counts per species kept). prof {d: vector}."""
+    over the datasets (counts per species kept). prof {d: vector}.
+
+    resid_ref None: the test is made on prof as given (raw profiles).
+    resid_ref {d: vector} (all-runs profiles): the test is made on the residuals of prof vs the LOSO common
+    profile, and the residuals are RECOMPUTED for every permutation with the permuted labels. The LOSO
+    common of a species is subtracted from all its datasets and from no other one, which by itself makes
+    them alike: with residuals computed once from the true labels, permuting the labels afterwards does not
+    reproduce this, and the test is anti-conservative (54 % false positives at P < 0.05 for the gap on
+    profiles without species structure; Paper/tests/test_fig4_maps.py)."""
     rng = rng or np.random.default_rng(0)
     ds_ = sorted(prof)
     n = len(ds_)
-    R = np.array([[corr(prof[a], prof[b]) if a != b else np.nan for b in ds_] for a in ds_])
     lab = np.array([sp_of_ds[d] for d in ds_])
+    sps = list(dict.fromkeys(lab.tolist()))
     iu = np.triu_indices(n, 1)
 
-    def stat(lb):
+    def rmat(P):
+        M = np.vstack([P[d] for d in ds_])
+        if np.isfinite(M).all():
+            R = np.corrcoef(M)
+        else:
+            R = np.array([[corr(a, b) for b in M] for a in M])
+        R[np.diag_indices(n)] = np.nan
+        return R
+
+    def stat(R, lb):
         same = lb[:, None] == lb[None, :]
         has = same.sum(1) > 1
         best = np.nanargmax(R, axis=1)
@@ -280,9 +319,22 @@ def sibling_test(prof, sp_of_ds, n_perm=9999, rng=None):
         gap = float(np.mean(R[iu][s]) - np.mean(R[iu][~s])) if s.any() else np.nan
         return hits, int(has.sum()), gap
 
-    hits, n_sib, gap = stat(lab)
-    null = np.array([stat(lab[rng.permutation(n)]) for _ in range(n_perm)])
+    if resid_ref is None:
+        R0 = rmat(prof)
+
+        def matrix(lb):
+            return R0
+    else:
+        def matrix(lb):
+            return rmat(loso_residuals(prof, resid_ref, dict(zip(ds_, lb.tolist())), sps))
+
+    hits, n_sib, gap = stat(matrix(lab), lab)
+    null = np.empty((n_perm, 3))
+    for i in range(n_perm):
+        lb = lab[rng.permutation(n)]
+        null[i] = stat(matrix(lb), lb)
     hn, gn = null[:, 0], null[:, 2]
     return dict(hits=hits, n_sibling=n_sib, gap=gap, p_hits=p_high(hn, hits),
                 p_gap=p_high(gn, gap), null_hits=hn, null_gap=gn,
-                null_hits_median=float(np.median(hn)))
+                null_hits_median=float(np.median(hn)), null_gap_median=float(np.median(gn)),
+                null="labels shuffled" if resid_ref is None else "labels shuffled, residuals recomputed")

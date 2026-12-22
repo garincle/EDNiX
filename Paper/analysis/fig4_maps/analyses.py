@@ -429,7 +429,8 @@ def dataset_leaf_k(ctx, ph, n_perm=9999, eps=EPS_MYA):
     """K_mult with the DATASETS as tips (polytomy of branches eps Mya per species):
     unlike the species-mean K, it is lowered by the disagreement of the datasets of a
     species, so a selection that makes them agree raises it. Raw z profiles and residuals
-    vs the LOSO common profile; all runs / selected (P: dataset permutations) and selected
+    vs the LOSO common profile; all runs / selected (P: dataset permutations, the residuals
+    being recomputed for each permutation, see stats.sibling_test) and selected
     vs the random draws of phylogeny() (same runs per dataset; size control)."""
     L, sp = ctx.log, ctx.sp_of_ds
     ds_ = list(ctx.sets)
@@ -441,6 +442,18 @@ def dataset_leaf_k(ctx, ph, n_perm=9999, eps=EPS_MYA):
             return np.vstack([P[d] for d in ds_])
         return np.vstack([fs.resid(P[d], ph["Cs"][sp[d]]) for d in ds_])
 
+    def Yp(P, kind):
+        """Rows of one tip permutation: dataset perm[i] on tip i (species sp_list[i]); its LOSO residual is
+        recomputed with the species of the tip, as in sibling_test."""
+        if kind == "raw":
+            return Y(P, kind)
+
+        def make(perm):
+            lab = {ds_[j]: sp_list[i] for i, j in enumerate(perm)}
+            R = fs.loso_residuals(P, ph["P_all"], lab, ctx.sps)
+            return np.vstack([R[ds_[j]] for j in perm])
+        return make
+
     rng = np.random.default_rng(SEED + 31)
     rows = []
     L(f"\n== K_mult with the datasets as tips ({len(ds_)} tips, polytomy per species, "
@@ -451,8 +464,8 @@ def dataset_leaf_k(ctx, ph, n_perm=9999, eps=EPS_MYA):
     for kind in ("raw", "resLOSO"):
         for e in eps:
             C = C0[e]
-            ka, pa, _ = fs.kmult_perm(Y(ph["P_all"], kind), C, n_perm, rng)
-            ks, ps_, _ = fs.kmult_perm(Y(ph["P_sel"], kind), C, n_perm, rng)
+            ka, pa, _ = fs.kmult_perm(Yp(ph["P_all"], kind), C, n_perm, rng)
+            ks, ps_, _ = fs.kmult_perm(Yp(ph["P_sel"], kind), C, n_perm, rng)
             kr = np.array([fs.kmult_cov(Y(P, kind), C) for P in ph["draw_profiles"]])
             p_size = fs.p_high(kr, ks) if len(kr) else np.nan
             out[(kind, e)] = dict(all=(ka, pa), selected=(ks, ps_), random=kr, p_size=p_size)
@@ -523,24 +536,27 @@ def siblings(ctx, ph, n_perm=9999):
     """Reproducibility across sites: sibling hits (datasets whose most similar other
     dataset is of their own species) and the gap r same species - r between species,
     of the all-runs and selected dataset profiles (raw and LOSO residual); null =
-    species labels shuffled over the datasets (counts per species kept)."""
+    species labels shuffled over the datasets (counts per species kept). For the residuals
+    the LOSO common profiles are rebuilt and the residuals recomputed with the shuffled labels
+    of every permutation (2026-12-22): the residuals of the true labels carry the subtraction of
+    the same reference from the datasets of one species, which alone gives a positive gap."""
     L, sp_ds = ctx.log, ctx.sp_of_ds
     rng = np.random.default_rng(SEED + 41)
     rows, out = [], {}
     L(f"\n== reproducibility across sites: sibling test of the 3D-map dataset profiles "
-      f"(null: species labels shuffled over datasets, {n_perm} permutations)")
+      f"(null: species labels shuffled over datasets, {n_perm} permutations; residuals "
+      f"recomputed with the shuffled labels)")
     for pool, P in (("all runs", ph["P_all"]), ("selected", ph["P_sel"])):
         for kind in ("raw", "res"):
-            prof = P if kind == "raw" else {d: fs.resid(P[d], ph["Cs"][sp_ds[d]]) for d in P}
-            s = fs.sibling_test(prof, sp_ds, n_perm, rng)
+            s = fs.sibling_test(P, sp_ds, n_perm, rng, resid_ref=None if kind == "raw" else ph["P_all"])
             out[(pool, kind)] = s
             L(f"  {pool:<9} {kind:<4} sibling hits {s['hits']}/{s['n_sibling']} (null median "
               f"{s['null_hits_median']:.0f}, P {s['p_hits']:.4f}); gap same - between "
-              f"{s['gap']:+.3f} (P {s['p_gap']:.4f})")
+              f"{s['gap']:+.3f} (null median {s['null_gap_median']:+.3f}, P {s['p_gap']:.4f})")
             rows.append(dict(analysis="sibling", group=pool, measure=f"hits_{kind}",
                              value=s["hits"], n=s["n_sibling"], p_perm=s["p_hits"]))
             rows.append(dict(analysis="sibling", group=pool, measure=f"gap_{kind}",
-                             value=s["gap"], p_perm=s["p_gap"]))
+                             value=s["gap"], null_median=s["null_gap_median"], p_perm=s["p_gap"]))
     return dict(sibling=out, table=pd.DataFrame(rows))
 
 
