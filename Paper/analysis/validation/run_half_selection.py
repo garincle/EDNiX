@@ -100,7 +100,7 @@ def seed_map(brain, seed):
 
 
 def read_run(files, fwhm, min_volumes):
-    """Uncensored volumes of one run, as step 11 uses them. dict: data (x, y, z, volumes; not smoothed), brain
+    """Uncensored volumes of one run, as step 11 uses them. dict: data (x, y, z, volumes; not smoothed), smoothed (the same, smoothed), brain
     (volumes x voxels of the mask, smoothed), ts (seed, smoothed), mask, seed, affine, n (volumes), r_rep (r of
     the map of the whole run with the step-11 map). Uncensored = not 0 everywhere (3dTproject -cenmode ZERO), as
     in step 10."""
@@ -121,8 +121,8 @@ def read_run(files, fwhm, min_volumes):
     full = seed_map(brain, ts)
     ok = np.isfinite(ref) & (ref != 0)
     r_rep = float(np.corrcoef(full[ok], ref[ok])[0, 1]) if ok.sum() > 2 else np.nan
-    return dict(data=data, brain=brain, ts=ts, mask=mask, seed=seed, affine=img.affine, n=int(keep.size),
-                r_rep=r_rep)
+    return dict(data=data, smoothed=sm, brain=brain, ts=ts, mask=mask, seed=seed, affine=img.affine,
+                n=int(keep.size), r_rep=r_rep)
 
 
 def smooth(data, affine, fwhm):
