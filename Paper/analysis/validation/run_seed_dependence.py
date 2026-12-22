@@ -30,6 +30,13 @@ The regions that contain a seed are removed from every profile that is measured 
 same ones for all seeds. The selection itself is that of the paper (region of the seed kept);
 --drop-seed-regions removes them there too, to check that the agreement does not come from these regions.
 
+--no-distance  proximity control. Correlation falls with distance to the seed in every brain, with or without a
+network, so profiles can agree because of proximity alone. Here the trend of every profile with the log distance
+of the regions to its seed is removed (per channel, per run; regions of the seeds removed) before the selection and
+every measure. Table D then says how many runs of the paper selection are still kept: near chance, the paper
+selection mostly ranks the runs on their fall-off with distance (smoothness of the data) and not on their pattern.
+V1 has the same fall-off and serves as control.
+
     python Paper/analysis/validation/run_seed_dependence.py                 # selection of config_ednix
     python Paper/analysis/validation/run_seed_dependence.py ROOT --jobs 8   # another selection root
 Outputs, in <ROOT>/run_seed_dependence/ (or --out): run_seed_dependence.txt, .xlsx, seed_profiles.pkl (cache).
@@ -97,6 +104,57 @@ def seed_parents(st, seeds):
     if len(lost):
         raise RuntimeError("region of the seed not found in the atlas:\n" + lost.to_string(index=False))
     return sorted(set(t["region"])), t
+
+
+def region_distance(atlas_path, label_df, seed_name, level):
+    """{region (lower case): mean distance (mm) of its voxels to the nearest voxel of the seed}, both sides."""
+    from scipy.ndimage import distance_transform_edt
+    from Statistics.Group_fMRI.run_selection import profiles as sri
+    img = nib.load(atlas_path)
+    a = np.rint(np.squeeze(img.get_fdata())).astype(int)
+    a = a[..., None] if a.ndim == 3 else a
+    ids = label_df.loc[label_df["base_name"].map(sri._name_key) == sri._name_key(seed_name), "label_id"].astype(int)
+    seed = np.isin(a, ids).any(-1)
+    if not seed.any():
+        raise RuntimeError(f"{atlas_path}: seed {seed_name} not painted")
+    d = distance_transform_edt(~seed, sampling=np.sqrt((img.affine[:3, :3] ** 2).sum(0)))
+    lev = a[..., 0] if a.shape[-1] == 1 else a[..., level - 1]
+    of = label_df.assign(_b=label_df["base_name"].astype(str).str.lower().str.strip()).groupby("_b")["label_id"]
+    return {b: float(d[m].mean()) for b, i in of for m in [np.isin(lev, i.astype(int))] if m.any()}
+
+
+def remove_distance(p, dist, regions, vcol):
+    """Profile without its linear trend with log(distance to the seed), fitted per channel over `regions`, then
+    standardised over them as every profile of the selection."""
+    p = p.copy()
+    names = p["base_name"].astype(str).str.lower().str.strip()
+    chan = p["tail_channel"] if "tail_channel" in p else pd.Series("", index=p.index)
+    base = names.str.rpartition("|")[0] if "tail_channel" in p else names
+    x = np.log(base.map(dist).astype(float).to_numpy())
+    v, wanted, out = p[vcol].to_numpy(float), base.isin(regions).to_numpy(), np.full(len(p), np.nan)
+    for ch in chan.unique():
+        m = (chan == ch).to_numpy() & wanted & np.isfinite(x) & np.isfinite(v)
+        first = m & ~pd.Series(np.where(m, names, None)).duplicated().to_numpy()       # one value per region
+        if first.sum() < 4:
+            continue
+        slope, cut = np.polyfit(x[first], v[first], 1)
+        e = v - cut - slope * x
+        out[m] = e[m] / e[first].std()
+    p[vcol] = out
+    return p
+
+
+def profiles_without_distance(st, prof, seeds, regions):
+    cbs, vcol = {c["label"]: c for c in st["bids_configs"]}, st["cfg"]["VALUE_COL"]
+    from Statistics.Group_fMRI.run_selection import profiles as sri
+    out = {}
+    for lab, runs in prof.items():
+        cb = cbs[lab]
+        atlas, labels = sri.pick_representative_atlas_volume(cb["bids_dir"]), rh.read_labels(cb)
+        dist = {s: region_distance(atlas, labels, n, st["cfg"]["ATLAS_LEVEL"]) for s, n in seeds[lab].items()}
+        out[lab] = {k: {s: {part: {"analysis": remove_distance(sp["analysis"], dist[s], regions, vcol)}
+                            for part, sp in parts.items()} for s, parts in v.items()} for k, v in runs.items()}
+    return out
 
 
 # ── profiles of every run, seed and half ────────────────────────────────────────────────────────────────────
@@ -289,6 +347,8 @@ def main(argv=None):
     ap.add_argument("--draws", type=int, default=1000)
     ap.add_argument("--smooth", default="auto", help="smoothSBA of the launchers: 'auto' or mm (default auto)")
     ap.add_argument("--drop-seed-regions", action="store_true", help="select without the regions of the seeds")
+    ap.add_argument("--no-distance", action="store_true",
+                    help="remove the trend with the distance to the seed (implies --drop-seed-regions)")
     ap.add_argument("--out", help="output folder (default <root>/run_seed_dependence)")
     ap.add_argument("--recompute", action="store_true", help="recompute the profiles")
     a = ap.parse_args(argv)
@@ -328,8 +388,12 @@ def main(argv=None):
     log(f"  seeds compared (at least 3 species): {used}; "
         + ", ".join(f"{lab} {len(p)}" for lab, p in prof.items()) + " runs")
 
-    sel = Selections(st, prof, "analysis" if a.drop_seed_regions else "selection")
-    log(f"  regions of the seeds {'removed from' if a.drop_seed_regions else 'kept in'} the selection")
+    drop, paper = a.drop_seed_regions or a.no_distance, Selections(st, prof, "selection")
+    if a.no_distance:
+        prof = profiles_without_distance(st, prof, seeds, [str(x).lower().strip() for x in spaces["analysis"]])
+        log("  trend of the profiles with the distance to the seed REMOVED")
+    sel = Selections(st, prof, "analysis") if drop else paper
+    log(f"  regions of the seeds {'removed from' if drop else 'kept in'} the selection")
     pairs, per = dependence(sel, used, labels_of)
     trans = transfer(st, prof, sel, used, labels_of, a.draws)
     each = per_seed(st, prof, table, sel, used, labels_of)
@@ -344,10 +408,17 @@ def main(argv=None):
     show("A. DEPENDENCE ON THE SEED: overlap of the kept runs and correlation of the scores", pairs)
     show("A. transfer: selected with one seed on one half, measured on another seed on the other half", trans)
     show("B. per seed, median over the datasets (not a ranking of the seeds)", b)
-    name = "run_seed_dependence" + ("_no_seed_regions" if a.drop_seed_regions else "")
+    sheets = [("A_pairs", pairs), ("A_transfer", trans), ("A_per_dataset", per), ("B_per_seed", each)]
+    if drop:
+        rng, kept = np.random.default_rng(SEED), []
+        for s in used:
+            kept.append(dict(seed=s, **agreement(paper.get(s, "whole", labels_of[s]), sel.get(s, "whole", labels_of[s]),
+                                                 9999, rng)[1]))
+        show("D. runs of the selection as in the paper that this selection also keeps", pd.DataFrame(kept))
+        sheets.append(("D_vs_paper_selection", pd.DataFrame(kept)))
+    name = "run_seed_dependence" + ("_no_distance" if a.no_distance else "_no_seed_regions" if drop else "")
     with pd.ExcelWriter(os.path.join(out, name + ".xlsx")) as xw:
-        for sheet, t in (("A_pairs", pairs), ("A_transfer", trans), ("A_per_dataset", per), ("B_per_seed", each),
-                         ("seed_regions", parent_table), ("runs", table)):
+        for sheet, t in sheets + [("seed_regions", parent_table), ("runs", table)]:
             t.to_excel(xw, sheet_name=sheet, index=False)
     with open(os.path.join(out, name + ".txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(log) + "\n")

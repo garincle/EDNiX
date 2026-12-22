@@ -41,6 +41,27 @@ def test_seed_folders(tmp_path):
         sd.find_seeds(str(tmp_path))
 
 
+def test_distance_trend_is_removed(tmp_path):
+    atlas = np.zeros((4, 4, 20), np.int16)
+    for k in range(10):
+        atlas[:, :, 2 * k:2 * k + 2] = k + 1
+    path = str(tmp_path / "atlas.nii.gz")
+    nib.save(nib.Nifti1Image(atlas, np.diag([2.0, 2.0, 2.0, 1.0])), path)
+    names = ["seed"] + [f"r{k}" for k in range(1, 10)]
+    dist = sd.region_distance(path, pd.DataFrame(dict(label_id=range(1, 11), base_name=names)), "seed", 1)
+    assert dist["r1"] == pytest.approx(3.0) and dist["r9"] == pytest.approx(35.0)
+    x, rng = np.log([dist[n] for n in names[1:]]), np.random.default_rng(0)
+    own = rng.normal(size=9)
+    own -= np.polyval(np.polyfit(x, own, 1), x)
+
+    def profile(slope):                                       # two channels, both hemispheres of every region
+        t = [dict(base_name=f"{n}|{c}", tail_channel=c, v=slope * x[i] + own[i] * g)
+             for c, g in (("q80", 1.0), ("q20", -1.0)) for i, n in enumerate(names[1:]) for _ in range(2)]
+        return pd.DataFrame(t)
+    a, b = (sd.remove_distance(profile(s), dist, names[1:], "v")["v"].to_numpy() for s in (-5.0, 0.7))
+    assert np.allclose(a, b) and np.allclose(a[:18:2], own / own.std())
+
+
 def _state(tmp, with_v1_everywhere=True):
     """3 species, one dataset each; RSC and PFC follow the same signal, whose strength varies between runs; V1 has
     its own signal, whose strength varies independently."""
@@ -124,6 +145,9 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert t.loc[("PFC", "RSC", "rel"), "p_random"] < 0.05
     sd.main(args + ["--drop-seed-regions"])
     assert os.path.isfile(os.path.join(out, "run_seed_dependence_no_seed_regions.xlsx"))
+    sd.main(args + ["--no-distance"])
+    d = pd.read_excel(os.path.join(out, "run_seed_dependence_no_distance.xlsx"), sheet_name="D_vs_paper_selection")
+    assert d["seed"].tolist() == ["RSC", "PFC", "V1"] and d["overlap"].between(0, 1).all()
     assert "run profiles read from" in open(os.path.join(out, "run_seed_dependence_no_seed_regions.txt")).read()
 
 
