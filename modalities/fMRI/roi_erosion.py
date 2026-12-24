@@ -46,6 +46,11 @@ def erode_labels(atlas_data, roi_erosion=DEFAULT_FRACTION, min_voxels=MIN_VOXELS
     """
     Erode every label of `atlas_data` by the relative rule (see the module docstring).
 
+    Each label is eroded inside its bounding box padded by max_iter + 1 voxels (clipped to the volume), which
+    gives the same voxels as eroding the whole volume (binary_erosion only looks max_iter voxels away, and
+    the volume border is treated as background in both cases) at a fraction of the cost for atlases of
+    hundreds of labels.
+
     Returns (eroded atlas with the dtype of atlas_data,
              {label: {'iterations': k, 'voxels_before': n0, 'voxels_after': n}}).
     """
@@ -53,10 +58,18 @@ def erode_labels(atlas_data, roi_erosion=DEFAULT_FRACTION, min_voxels=MIN_VOXELS
     atlas_int = np.rint(atlas_data).astype(np.int64)
     out = np.zeros_like(atlas_int)
     report = {}
+    labels = [int(l) for l in np.unique(atlas_int) if l > 0]
+    boxes = ndimage.find_objects(atlas_int.clip(min=0)) if labels else []
+    pad = int(max_iter) + 1
     for label in np.unique(atlas_int):
         if label == 0:
             continue
-        region = atlas_int == label
+        if label > 0:
+            box = boxes[label - 1]
+            box = tuple(slice(max(sl.start - pad, 0), min(sl.stop + pad, n)) for sl, n in zip(box, atlas_int.shape))
+        else:  # negative labels (not expected): whole volume, as before
+            box = tuple(slice(0, n) for n in atlas_int.shape)
+        region = atlas_int[box] == label
         n0 = int(region.sum())
         kept, applied = region, 0
         if fraction is not None:
@@ -66,7 +79,7 @@ def erode_labels(atlas_data, roi_erosion=DEFAULT_FRACTION, min_voxels=MIN_VOXELS
                 if int(eroded.sum()) >= needed:
                     kept, applied = eroded, it
                     break
-        out[kept] = label
+        out[box][kept] = label
         report[int(label)] = dict(iterations=applied, voxels_before=n0, voxels_after=int(kept.sum()))
     return out.astype(atlas_data.dtype), report
 
