@@ -98,7 +98,7 @@ def test_draws_within_states():
     assert set(nc.states(dict(state=STATE_HORI), m)) == {"awake"}
 
 
-def test_connections_of_a_half():
+def test_connections_of_a_half(tmp_path):
     """Mean time series of the regions, correlation, mean over the hemispheric versions."""
     import nibabel as nib
     rng = np.random.default_rng(0)
@@ -107,10 +107,9 @@ def test_connections_of_a_half():
     atlas, data = np.zeros((4, 5, 2), int), rng.normal(size=(4, 5, 2, 60))
     for k in range(4):
         atlas[k] = k + 1
-    path = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"atlas_{os.getpid()}.nii.gz")
+    path = str(tmp_path / "atlas.nii.gz")
     nib.save(nib.Nifti1Image(atlas.astype(np.int16), np.eye(4)), path)
     c = nc.half_connections(data, atlas > 0, path, df, 1, ["A", "B"])
-    os.remove(path)
     z = np.arctanh(np.corrcoef([data[k].reshape(-1, 60).mean(0) for k in range(4)]))
     assert c["a" + nc.mc.LINK + "b"] == pytest.approx(z[:2, 2:].mean()) and c["a" + nc.mc.HOMO] == pytest.approx(z[0, 1])
 
