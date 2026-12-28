@@ -237,6 +237,7 @@ def selection_chain(cfg, profiles, common, species_of_label, with_criterion=Fals
     from Statistics.Group_fMRI.run_selection import consensus as fa
     from Statistics.Group_fMRI.run_selection import profiles as sri
     sol = {lab: species_of_label[lab] for lab in profiles}
+    fa.SMALL_DATASET_SPLIT = cfg.get("SMALL_DATASET_SPLIT")        # module variable, as set by selection.run_selection
     with contextlib.redirect_stdout(io.StringIO()):
         refs = {lab: fa.species_profile(sri, p, source=cfg["CONSENSUS_SOURCE"], method=cfg["REFERENCE_METHOD"],
                                         k=cfg["K_REF"], value_col=cfg["VALUE_COL"], metric=cfg["METRIC"])
