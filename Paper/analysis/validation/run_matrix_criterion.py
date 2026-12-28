@@ -389,7 +389,7 @@ def draw(res, path):
         t = d[d["connections"] == name].set_index("dataset").loc[labs]
         b.bar(np.arange(len(labs)) + (i - 0.5) * 0.38, t["recovery"], 0.36, color=c)
     b.axhline(0, color="0.5", lw=0.7)
-    b.set_xticks(range(len(labs)), [x.replace("_", "\n") for x in labs], fontsize=5.5)
+    b.set_xticks(range(len(labs)), [x.replace("_", " ") for x in labs], fontsize=6, rotation=45, ha="right")
     b.set_ylabel("Recovery of the selected runs")
     for ax, letter in ((a, "a"), (b, "b")):
         ax.text(-0.13, 1.04, letter, transform=ax.transAxes, fontsize=10, fontweight="bold")
