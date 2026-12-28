@@ -319,9 +319,13 @@ def evaluate(vecs, ds, sp_of_ds, kept, n_draws=1000, seed=SEED):
             other[h, j] = fa4._heldout_measures(R[t], vecs[t], kept[h][d], target[t][d])
             same[h, j] = fa4._heldout_measures(R[h], vecs[h], kept[h][d], target[h][d])
             allr[h, j] = fa4._heldout_measures(R[t], vecs[t], rows[d], target[t][d])
-            for k in range(n_draws):
-                pick = rng.choice(rows[d], len(kept[h][d]), replace=False)
-                rnd[h, k, j] = fa4._heldout_measures(R[t], vecs[t], pick, target[t][d])
+        # one permutation of the runs for both directions: the draws keep the overlap of the two kept groups, without
+        # which their spread, hence P, would be too small
+        pos = [np.searchsorted(rows[d], kept[h][d]) for h in (0, 1)]
+        for k in range(n_draws):
+            perm = rng.permutation(rows[d])
+            for h in (0, 1):
+                rnd[h, k, j] = fa4._heldout_measures(R[1 - h], vecs[1 - h], perm[pos[h]], target[1 - h][d])
     other, same, allr, rnd = other.mean(0), same.mean(0), allr.mean(0), rnd.mean(0)
     base = rnd.mean(0)
     per, glob = [], []
@@ -346,14 +350,27 @@ def evaluate(vecs, ds, sp_of_ds, kept, n_draws=1000, seed=SEED):
     return pd.DataFrame(per), pd.DataFrame(glob)
 
 
+def kept_by_half(st, half_profiles, log=print):
+    """[{label: kept run keys} with the whole selection made on half 1, the same with half 2]."""
+    from Statistics.Group_fMRI.run_selection import profiles as sri
+    cfg = st["cfg"]
+    sri.set_profile_method(cfg["PROFILE_METHOD"], cfg["TAIL_Q"], keep_sketch=False)
+    ss = st.get("selection_space")
+    common_sel = list(ss["common"]) if ss else list(st["common"])
+    labels, out = sorted(half_profiles), []
+    for h in (0, 1):
+        t0 = time.time()
+        profs = {lab: {k: v[h]["selection"] for k, v in half_profiles[lab].items()} for lab in labels}
+        out.append(selection_chain(cfg, profs, common_sel, st["species_of_label"]))
+        log(f"  selection on half {h + 1}: " + ", ".join(f"{lab} {len(out[h][lab])}" for lab in labels)
+            + f" ({time.time() - t0:.0f} s)")
+    return out
+
+
 def analyse(st, half_profiles, n_draws=1000, log=print):
     """Selection on each half, evaluation on the other. half_profiles: see compute_half_profiles."""
     from Statistics.Group_fMRI.run_selection import consensus as fa
-    from Statistics.Group_fMRI.run_selection import profiles as sri
-    cfg, sol = st["cfg"], st["species_of_label"]
-    sri.set_profile_method(cfg["PROFILE_METHOD"], cfg["TAIL_Q"], keep_sketch=False)
-    ss = st.get("selection_space")
-    common_sel, common = list(ss["common"]) if ss else list(st["common"]), list(st["common"])
+    cfg, sol, common = st["cfg"], st["species_of_label"], list(st["common"])
     labels = sorted(half_profiles)
     ds, vecs, row_of = [], ([], []), {}
     for i, lab in enumerate(labels):
@@ -363,14 +380,8 @@ def analyse(st, half_profiles, n_draws=1000, log=print):
             for h in (0, 1):
                 v = fa._ordered_common_values(halves[h]["analysis"], common, cfg["VALUE_COL"])
                 vecs[h].append(fa._normalize_values(v, cfg["ZSCORE"]))
-    kept = []
-    for h in (0, 1):
-        t0 = time.time()
-        profs = {lab: {k: v[h]["selection"] for k, v in half_profiles[lab].items()} for lab in labels}
-        sel = selection_chain(cfg, profs, common_sel, sol)
-        kept.append({i: np.array([row_of[(lab, k)] for k in sel[lab]]) for i, lab in enumerate(labels)})
-        log(f"  selection on half {h + 1}: " + ", ".join(f"{lab} {len(sel[lab])}" for lab in labels)
-            + f" ({time.time() - t0:.0f} s)")
+    kept = [{i: np.array([row_of[(lab, k)] for k in sel[lab]]) for i, lab in enumerate(labels)}
+            for sel in kept_by_half(st, half_profiles, log)]
     per, glob = evaluate(tuple(np.vstack(v) for v in vecs), ds, [sol[lab] for lab in labels], kept, n_draws)
     per["dataset"] = [labels[i] for i in per["dataset"]]
     return per, glob
