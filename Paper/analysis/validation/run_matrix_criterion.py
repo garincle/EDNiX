@@ -36,7 +36,6 @@ the settings and the list of files are the same).
 import argparse
 import glob
 import os
-import pickle
 import re
 import sys
 import time
