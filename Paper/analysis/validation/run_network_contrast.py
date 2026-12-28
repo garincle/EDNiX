@@ -43,6 +43,7 @@ with its caption (network_contrast_caption.txt), maps/ (one .npz per run, reused
 import argparse
 import os
 import sys
+from functools import partial
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 if REPO not in sys.path:
@@ -67,14 +68,8 @@ def map_file(folder, label, key):
     return os.path.join(folder, label, "__".join(rh.skey(key)).replace(os.sep, "_") + ".npz")
 
 
-def make_worker(folder):
+def _one_run(folder, job):
     """Worker of run_half_selection.map_runs: profiles of the two halves, and the seed maps saved in `folder`."""
-    global _FOLDER
-    _FOLDER = folder
-    return _one_run
-
-
-def _one_run(job):
     from Statistics.Group_fMRI.run_selection import profiles as sri
     lab, key, cb, cfg, spaces, smooth_value = job
     sri.set_profile_method(cfg["PROFILE_METHOD"], cfg["TAIL_Q"], keep_sketch=False)
@@ -86,7 +81,7 @@ def _one_run(job):
         return lab, key, None, dict(label=lab, run="/".join(rh.skey(key)), excluded=str(e))
     cut = run["n"] // 2
     r = [rh.seed_map(run["brain"][s], run["ts"][s]) for s in (slice(0, cut), slice(cut, None), slice(None))]
-    path = map_file(_FOLDER, lab, key)
+    path = map_file(folder, lab, key)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     np.savez(path, half1=r[0].astype(np.float32), half2=r[1].astype(np.float32), whole=r[2].astype(np.float32),
              vox=np.flatnonzero(run["mask"]).astype(np.int32), shape=np.array(run["mask"].shape),
@@ -366,7 +361,7 @@ def main(argv=None):
     folder = os.path.join(out, "maps")
     os.makedirs(folder, exist_ok=True)
     halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth),
-                              a.recompute, lambda: rh.map_runs(make_worker(folder), st, a.jobs, a.smooth, log), log)
+                              a.recompute, lambda: rh.map_runs(partial(_one_run, folder), st, a.jobs, a.smooth, log), log)
     for r in table[table["excluded"] != ""].itertuples():
         log(f"    excluded: {r.label} {r.run} ({r.excluded})")
     res = analyse(st, halves, folder, a.draws, log)

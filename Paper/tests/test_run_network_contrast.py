@@ -27,7 +27,7 @@ def _contrasts(rng, stable, n=40):
 def test_gain_only_with_a_stable_quality():
     p_noise = [nc.evaluate(*_contrasts(np.random.default_rng(s), False), SP, 199)[1]["p_random"] for s in range(40)]
     assert 0.3 < np.mean(p_noise) < 0.7 and np.mean(np.array(p_noise) < 0.05) <= 0.15
-    per, s, null, median = nc.evaluate(*_contrasts(np.random.default_rng(0), True), SP, 199)
+    _, s, null, median = nc.evaluate(*_contrasts(np.random.default_rng(0), True), SP, 199)
     assert s["p_random"] <= 0.01 and s["n_datasets_higher"] == 5 and s["n_species"] == 4
     c, _ = _contrasts(np.random.default_rng(0), True)
     m = np.mean([c["D0"][median["D0"][h], 1 - h].mean() for h in (0, 1)])
