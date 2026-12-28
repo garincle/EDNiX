@@ -60,11 +60,67 @@ def test_contrast_ignores_a_global_signal_and_sees_the_strength():
     assert np.allclose(c, [[0.3, 0.3], [0.3, 0.3], [0.6, 0.6]])
 
 
+def test_not_worse_than_the_selection():
+    """Interval of the difference between two sets of runs: covers 0 when they are equally good, below when not."""
+    miss, worse = [], []
+    for s in range(200):
+        rng = np.random.default_rng(s)
+        c, kept, a = {}, [[{}, {}], [{}, {}]], {}
+        for lab in SP:
+            q = rng.normal(size=40)
+            c[lab], a[lab] = q[:, None] + rng.normal(size=(40, 2)), np.arange(40)
+            for i, g in enumerate((1.0, 1.0)):
+                for h in (0, 1):
+                    kept[i][h][lab] = np.argsort(-(g * q + rng.normal(size=40)))[:10]
+        _, t = nc.compare(c, kept[0], kept[1], a)
+        miss.append(t["lower_95"] > 0)
+        rnd = [{lab: rng.permutation(40)[:10] for lab in SP} for _ in (0, 1)]
+        worse.append(nc.compare(c, kept[0], rnd, a)[1]["lower_95"] > -nc.MARGIN_SD)
+    assert np.mean(miss) < 0.12 and np.mean(worse) < 0.02
+    same = nc.compare(c, kept[0], kept[0], a)[1]
+    assert same["difference_sd"] == pytest.approx(0) and same["se"] == pytest.approx(0)
+
+
+def test_draws_within_states():
+    """Runs of one state have a higher contrast; a criterion that only sorts the states beats free draws, not these."""
+    rng = np.random.default_rng(0)
+    state = np.repeat(["awake", "anesthetized"], 20)
+    c = {"D0": rng.normal(size=(40, 2)) * 0.1 + (state == "awake")[:, None]}
+    rows = {"D0": rng.permutation(20)[:10]}
+    free = nc.evaluate(c, [rows, rows], SP, 199)[1]["p_random"]
+    within = nc.evaluate(c, [rows, rows], SP, 199, strata={"D0": state})[1]["p_random"]
+    assert free <= 0.01 and within > 0.05
+    m = _M(np.zeros((3, 1)))
+    m.keys, m.bold = [("jgrAesISOc1L",), ("jgrAesMEDISOc1L",), ("jgrAesAWc1L",)], ["x_task-restawake_bold"] * 3
+    from Paper.run_selection.config_ednix import STATE_HORI, STATE_MOUSE
+    assert list(nc.states(dict(state=STATE_MOUSE), m)) == ["isoflurane", "medetomidine+isoflurane", "awake"]
+    assert set(nc.animals_of(dict(state=STATE_MOUSE), m)) == {"c1L"}
+    assert set(nc.states(dict(state=STATE_HORI), m)) == {"awake"}
+
+
+def test_connections_of_a_half():
+    """Mean time series of the regions, correlation, mean over the hemispheric versions."""
+    import nibabel as nib
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame(dict(label_id=[1, 2, 3, 4], region_name=["L_a", "R_a", "L_b", "R_b"], base_name=list("aabb"),
+                           hemisphere=["left", "right"] * 2))
+    atlas, data = np.zeros((4, 5, 2), int), rng.normal(size=(4, 5, 2, 60))
+    for k in range(4):
+        atlas[k] = k + 1
+    path = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"atlas_{os.getpid()}.nii.gz")
+    nib.save(nib.Nifti1Image(atlas.astype(np.int16), np.eye(4)), path)
+    c = nc.half_connections(data, atlas > 0, path, df, 1, ["A", "B"])
+    os.remove(path)
+    z = np.arctanh(np.corrcoef([data[k].reshape(-1, 60).mean(0) for k in range(4)]))
+    assert c["a" + nc.mc.LINK + "b"] == pytest.approx(z[:2, 2:].mean()) and c["a" + nc.mc.HOMO] == pytest.approx(z[0, 1])
+
+
 def test_end_to_end(tmp_path, monkeypatch):
     from Statistics.Group_fMRI.run_selection import selection
     monkeypatch.setattr(base, "REGIONS", ["seed area", "PMC", "PFC", "Striate_Cx", "Insula"])
     monkeypatch.setattr(base, "SHAPE", (10, 10, 20))
     monkeypatch.setattr(nc, "MIN_VOXELS", 20)
+    monkeypatch.setattr(nc, "CONNECTION", "pfc" + nc.mc.LINK + "pmc")
     st = base._state(str(tmp_path))
     # D1 and R1 become two datasets of one species
     st["bids_configs"][1]["species"] = st["species_of_label"]["R1"] = "Dog"
@@ -81,8 +137,14 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert per.loc["H1", "reference"] == "own runs, other half" and len(x["runs"]) == 18
     assert (per["contrast_random"] > 0).all()                 # the network is there
     assert os.path.isfile(os.path.join(out, "network_contrast.png"))
+    b, txt = x["second_criterion"].set_index("dataset"), open(os.path.join(out, "run_network_contrast.txt")).read()
+    assert (b["n_kept"] == per["n_kept"]).all() and np.allclose(b["contrast_selection"], per["contrast_kept"])
+    assert np.allclose(b["difference_sd"], b["gain_sd_connection"] - b["gain_sd_selection"], atol=0.1)
+    assert ("ADOPTED" in txt) != ("SELECTION STAYS" in txt)
+    assert x["runs"]["connection_on_half1"].sum() == b["n_kept"].sum()
+    assert os.path.isfile(os.path.join(out, "network_contrast_connection.png"))
     # the contrast of the group map is the mean of the contrasts of its runs
-    halves = nc.rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved="test", smooth="1.0"), False, None,
+    halves = nc.rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved="test", smooth="1.0", v=2), False, None,
                           lambda s: None)[0]
     res = nc.analyse(st, halves, os.path.join(out, "maps"), 50, lambda s: None)
     m, img = res["maps"]["H1"], res["images"]["H1"]["kept"]

@@ -26,6 +26,23 @@ Per dataset: contrast of the kept runs, mean contrast of the draws, their differ
 high. All datasets: ONE P, on the mean over datasets of (contrast - mean of the draws) / SD across runs, so that a
 dataset with a strong signal does not weigh more. The result is reported whatever it is.
 
+SECOND CRITERION, rules fixed on 2026-12-28 before any contrast was computed. Can one connection replace the
+selection? The runs are ranked, within their dataset, by CONNECTION (posterior parietal <> extrastriate visual cortex,
+mean Fisher z of its hemispheric versions minus the mean of all the connections of the run), computed on the half that
+the selection uses, and as many runs as the selection are kept. They are measured as above, on the other half.
+  adopted if BOTH, on all datasets together:
+    1. better than chance: P (random draws) <= 0.05
+    2. not worse than the selection: the lower limit of the one-sided 95 % interval of (contrast with the connection -
+       contrast with the selection) / SD across runs, mean over datasets, is above -MARGIN_SD = -0.2 (a small effect,
+       Cohen 1988). Standard error from the runs, grouped by animal
+  otherwise the selection stays, also when the interval is too wide to conclude.
+  Condition 2 does not suppose that the selection is good: a poor selection is easy to equal, hence condition 1.
+  descriptive only, no decision: every dataset; the two groups of species of PATTERN_GROUPS (expectation of the author,
+  from the maps of the earlier selection, written before this analysis: the pattern of human and dog may differ); draws that keep the number of runs per arousal state, for the
+  datasets that mix states, because both criteria could sort the states and not the quality of the runs.
+The connection was picked on provisional outputs of the same relaunch, for its relation with the score of the
+selection (run_matrix_criterion.py), on whole runs: the runs are chosen on independent halves, the connection is not.
+
 Limits. A quality that lasts the whole run is kept in both halves whether it is neuronal or not; only what is uniform
 over the cortex cancels out. The reference of a species with one dataset comes from the same runs (other half): it
 measures agreement inside the dataset, not between sites. BenHamed awake / anaesthetised and the two dog datasets
@@ -38,10 +55,13 @@ directions), one colour range per dataset. The random map is the draw whose cont
     python Paper/analysis/validation/run_network_contrast.py ROOT --jobs 8   # another selection root
     python Paper/analysis/validation/run_network_contrast.py ROOT --no-surfaces   # numbers only
 Outputs, in <ROOT>/run_network_contrast/ (or --out): run_network_contrast.txt, .xlsx, network_contrast.pdf / .png
-with its caption (network_contrast_caption.txt), maps/ (one .npz per run, reused unless --recompute), group_maps/.
+with its caption (network_contrast_caption.txt), network_contrast_connection.pdf / .png (the same with the runs kept by
+the connection) with its caption, maps/ (one .npz per run, reused unless --recompute), group_maps/.
 """
 import argparse
+import json
 import os
+import re
 import sys
 from functools import partial
 
@@ -54,6 +74,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from Paper.analysis.validation import run_half_selection as rh  # noqa: E402
+from Paper.analysis.validation import run_matrix_criterion as mc  # noqa: E402
 
 NETWORK_SHARE = 0.20
 SEED_MARGIN_FWHM = 2.0
@@ -61,6 +82,10 @@ CORTICAL_LOBES = ("Frontal_lobe", "Insular_lobe", "Temporal_lobe", "Parietal_lob
                   "Periarchicortex")
 MIN_VOXELS = 50
 SEED = 0
+CONNECTION = "posterior_parietal_cortex" + mc.LINK + "visual_pre_and_extra_striate_cortex"
+MARGIN_SD = 0.2
+PATTERN_GROUPS = {"shared pattern": ("Mouse", "Rat", "Mouselemur", "Marmoset", "Macaque"),
+                  "maybe different": ("Human", "Dog")}            # by species
 
 
 # ── maps of every run ───────────────────────────────────────────────────────────────────────────────────────
@@ -81,25 +106,42 @@ def _one_run(folder, job):
         return lab, key, None, dict(label=lab, run="/".join(rh.skey(key)), excluded=str(e))
     cut = run["n"] // 2
     r = [rh.seed_map(run["brain"][s], run["ts"][s]) for s in (slice(0, cut), slice(cut, None), slice(None))]
+    label_df = rh.read_labels(cb)
+    conn = [half_connections(run["data"][..., s], run["mask"], files["atlas"], label_df, cfg["ATLAS_LEVEL"],
+                             spaces["selection"]) for s in (slice(0, cut), slice(cut, None))]
     path = map_file(folder, lab, key)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     np.savez(path, half1=r[0].astype(np.float32), half2=r[1].astype(np.float32), whole=r[2].astype(np.float32),
              vox=np.flatnonzero(run["mask"]).astype(np.int32), shape=np.array(run["mask"].shape),
              affine=run["affine"], seed=np.flatnonzero(run["seed"]).astype(np.int32), fwhm=float(fwhm or 0.0),
-             atlas=files["atlas"])
-    label_df = rh.read_labels(cb)
+             atlas=files["atlas"], connections=json.dumps(conn), bold=os.path.basename(files["map"]))
     prof = tuple(rh.channel_profile(rh.map_image(m, run["mask"], run["affine"]), files["atlas"], label_df, cfg,
                                     spaces) for m in r[:2])
     return lab, key, prof, dict(label=lab, run="/".join(rh.skey(key)), n_volumes=run["n"], fwhm_mm=fwhm,
                                 r_with_step11_map=run["r_rep"], excluded="")
 
 
+def read_atlas(atlas_path, level):
+    a = np.rint(np.squeeze(nib.load(atlas_path).get_fdata())).astype(int)
+    return a[..., level - 1] if a.ndim == 4 else a
+
+
+def half_connections(data, mask, atlas_path, label_df, level, regions):
+    """{connection: Fisher z} between the mean time series of the regions (not smoothed), named as in step 10."""
+    a, x = read_atlas(atlas_path, level)[mask], data[mask]
+    lab = [r for r in label_df.itertuples() if np.any(a == int(r.label_id))]
+    ts = np.array([x[a == int(r.label_id)].mean(0) for r in lab], np.float64)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        m = np.corrcoef(ts)
+    names = [str(r.region_name) for r in lab]
+    lut = {str(r.region_name): (r.base_name, r.hemisphere) for r in lab}
+    return mc.connection_values(names, m, lut, {str(r).lower().strip() for r in regions})
+
+
 def cortical_voxels(atlas_path, label_df, level):
     """Cortical voxels (boolean volume) of the atlas at the level of the profiles."""
     from atlases import Atlas_nomenclature as AN
-    a = np.rint(np.squeeze(nib.load(atlas_path).get_fdata())).astype(int)
-    if a.ndim == 4:
-        a = a[..., level - 1]
+    a = read_atlas(atlas_path, level)
     ids = [int(i) for i, b in zip(label_df["label_id"], label_df["base_name"]) if AN.lobe_of(b) in CORTICAL_LOBES]
     return np.isin(a, ids)
 
@@ -113,6 +155,7 @@ class Maps:
         self.files = [map_file(folder, label, k) for k in self.keys]
         with np.load(self.files[0]) as f:
             self.shape, self.affine, self.atlas = tuple(f["shape"]), f["affine"], str(f["atlas"])
+        self.connections, self.bold = [], []
         seed, n_in, fwhm = np.zeros(self.shape, bool), np.zeros(int(np.prod(self.shape)), int), 0.0
         for p in self.files:
             with np.load(p) as f:
@@ -121,6 +164,8 @@ class Maps:
                 n_in[f["vox"]] += 1
                 seed.ravel()[f["seed"]] = True
                 fwhm = max(fwhm, float(f["fwhm"]))
+                self.connections.append(json.loads(str(f["connections"])))
+                self.bold.append(str(f["bold"]))
         far = distance_transform_edt(~seed, sampling=np.sqrt((self.affine[:3, :3] ** 2).sum(0)))
         # voxels present in every run, so that the contrast of the group map is the mean of those of the runs
         self.brain = np.flatnonzero(n_in == len(self.files))
@@ -191,10 +236,21 @@ def run_contrasts(m, ref):
     return c
 
 
-def evaluate(contrasts, kept, species_of_label, n_draws=1000, seed=SEED):
+def shuffle(rng, n, strata=None):
+    """Permutation of n runs; strata: state of every run, runs exchanged within a state only."""
+    if strata is None:
+        return rng.permutation(n)
+    out = np.arange(n)
+    for s in np.unique(strata):
+        rows = np.flatnonzero(strata == s)
+        out[rows] = rng.permutation(rows)
+    return out
+
+
+def evaluate(contrasts, kept, species_of_label, n_draws=1000, seed=SEED, strata=None):
     """contrasts {label: runs x 2}; kept ({label: rows chosen on half 1}, {label: rows chosen on half 2}).
     (table per dataset, summary of all datasets, {label: contrasts of the draws}, {label: rows of the median draw,
-    one array per direction})."""
+    one array per direction}). strata {label: state of every run}: see shuffle."""
     labels = sorted(contrasts)
     rows, null, median, gain, gnull = [], {}, {}, [], []
     for j, lab in enumerate(labels):
@@ -204,7 +260,8 @@ def evaluate(contrasts, kept, species_of_label, n_draws=1000, seed=SEED):
         obs = np.mean([c[kept[h][lab], 1 - h].mean() for h in (0, 1)])
         # one permutation of the runs for both directions: the draws keep the overlap of the two kept groups, without
         # which their spread, hence P, would be too small
-        picks = [[perm[kept[h][lab]] for h in (0, 1)] for perm in (rng.permutation(len(c)) for _ in range(n_draws))]
+        picks = [[perm[kept[h][lab]] for h in (0, 1)] 
+                 for perm in (shuffle(rng, len(c), (strata or {}).get(lab)) for _ in range(n_draws))]
         d = np.array([np.mean([c[p[h], 1 - h].mean() for h in (0, 1)]) for p in picks])
         sd = c.mean(1).std(ddof=1)
         null[lab] = d
@@ -222,8 +279,97 @@ def evaluate(contrasts, kept, species_of_label, n_draws=1000, seed=SEED):
                      n_species=len(by_sp), n_species_higher=int((by_sp > 0).sum())), null, median
 
 
+# ── second criterion: one connection ────────────────────────────────────────────────────────────────────────
+def kept_by_connection(maps, kept):
+    """As `kept`, the runs with the highest CONNECTION on each half (mean of the connections of the run removed)."""
+    out = []
+    for h in (0, 1):
+        X, names = mc.edge_arrays({lab: {i: (None, c[h]) for i, c in enumerate(m.connections)}
+                                   for lab, m in maps.items()})
+        if CONNECTION not in names:
+            raise RuntimeError(f"{CONNECTION!r} is not available in every run")
+        j = names.index(CONNECTION)
+        out.append({lab: np.argsort(-x[:, j], kind="stable")[: len(kept[h][lab])] for lab, x in X.items()})
+    return out
+
+
+def compare(contrasts, first, second, animals):
+    """Difference of contrast second - first, in SD across runs: (table per dataset, summary). The standard error is
+    that of a difference of two means of the same runs (linearised, runs of one animal summed)."""
+    rows = []
+    for lab in sorted(contrasts):
+        c, e, diff = contrasts[lab], np.zeros(len(contrasts[lab])), 0.0
+        for h in (0, 1):
+            y = c[:, 1 - h]
+            for sign, k in ((1, second[h][lab]), (-1, first[h][lab])):
+                diff += sign * y[k].mean() / 2
+                e[k] += sign * (y[k] - y[k].mean()) / len(k) / 2
+        by = pd.Series(e).groupby(np.asarray(animals[lab])).sum().to_numpy()
+        n = np.count_nonzero(by)
+        sd = c.mean(1).std(ddof=1)
+        rows.append(dict(dataset=lab, difference_sd=diff / sd,
+                         se=np.sqrt((by ** 2).sum() * n / max(n - 1, 1)) / sd,
+                         common_runs=np.mean([len(set(first[h][lab]) & set(second[h][lab])) for h in (0, 1)])))
+    t = pd.DataFrame(rows)
+    d, se = t["difference_sd"].mean(), np.sqrt((t["se"] ** 2).sum()) / len(t)
+    return t, dict(difference_sd=d, se=se, lower_95=d - 1.645 * se, upper_95=d + 1.645 * se)
+
+
+def states(cb, m):
+    """Arousal state of every run, from the rule of config_ednix.BIDS_CONFIGS."""
+    rule = cb.get("state")
+    if not isinstance(rule, dict):
+        return np.array([str(rule)] * len(m.keys))
+    if rule["from"] == "task":
+        task = [re.search(r"_task-([a-zA-Z0-9]+)", b) for b in m.bold]
+        return np.array([rule["map"].get(t.group(1), "?") if t else "?" for t in task])
+    return np.array([next((v for pat, v in rule["map"] if re.search(pat, k[0])), "?") for k in m.keys])
+
+
+def animals_of(cb, m):
+    rule = cb.get("state")
+    pat = rule.get("animal") if isinstance(rule, dict) else None
+    return [re.sub(pat, "", k[0]) if pat else k[0] for k in m.keys]
+
+
+def group_of(species):
+    return next((g for g, members in PATTERN_GROUPS.items() if species in members), "not classified")
+
+
+def second_criterion(maps, contrasts, kept, sol, cbs, n_draws):
+    """dict(per, summary, median, kept, groups, states)."""
+    conn = kept_by_connection(maps, kept)
+    per, summary, _, median = evaluate(contrasts, conn, sol, n_draws)
+    diff, total = compare(contrasts, kept, conn, {lab: animals_of(cbs[lab], m) for lab, m in maps.items()})
+    first = evaluate(contrasts, kept, sol, n_draws)[0]
+    t = pd.DataFrame(dict(dataset=per["dataset"], species=per["species"], n_runs=per["n_runs"], n_kept=per["n_kept"],
+                          group=[group_of(x) for x in per["species"]], contrast_random=per["contrast_random"],
+                          contrast_selection=first["contrast_kept"], contrast_connection=per["contrast_kept"],
+                          gain_sd_selection=first["gain_sd"], gain_sd_connection=per["gain_sd"],
+                          p_selection=first["p_random"], p_connection=per["p_random"])).merge(diff, on="dataset")
+    groups = t.groupby("group").agg(datasets=("dataset", "size"), gain_sd_selection=("gain_sd_selection", "mean"),
+                                    gain_sd_connection=("gain_sd_connection", "mean"),
+                                    difference_sd=("difference_sd", "mean")).reset_index()
+    state = {lab: states(cbs[lab], m) for lab, m in maps.items()}
+    mixed = {lab: s for lab, s in state.items() if len(set(s)) > 1}
+    rows = []
+    for name, k in (("selection", kept), ("connection", conn)):
+        if not mixed:
+            break
+        e = evaluate({lab: contrasts[lab] for lab in mixed}, k, sol, n_draws, strata=mixed)[0].set_index("dataset")
+        rows += [dict(dataset=lab, criterion=name, gain_sd_same_states=e.loc[lab, "gain_sd"],
+                      p_same_states=e.loc[lab, "p_random"],
+                      runs="; ".join(f"{x} {np.sum(s == x)}" for x in np.unique(s)),
+                      kept="; ".join(f"{x} {np.mean([np.sum(s[k[h][lab]] == x) for h in (0, 1)]):g}"
+                                     for x in np.unique(s))) for lab, s in mixed.items()]
+    total.update(gain_sd_connection=summary["gain_sd"], p_connection=summary["p_random"], margin_sd=MARGIN_SD,
+                 better_than_chance=summary["p_random"] <= 0.05, not_worse=bool(total["lower_95"] > -MARGIN_SD))
+    total["adopted"] = total["better_than_chance"] and total["not_worse"]
+    return dict(per=t, summary=total, median=median, kept=conn, groups=groups, states=pd.DataFrame(rows))
+
+
 def analyse(st, half_profiles, folder, n_draws=1000, log=print):
-    """dict(per, summary, null, images {label: {'kept': image, 'random': image}})."""
+    """dict(per, summary, null, images {label: {'kept' | 'connection' | 'random': image}}, second, ...)."""
     sol, level = st["species_of_label"], st["cfg"]["ATLAS_LEVEL"]
     cbs = {c["label"]: c for c in st["bids_configs"]}
     maps = {lab: Maps(folder, lab, list(p), rh.read_labels(cbs[lab]), level)
@@ -237,15 +383,18 @@ def analyse(st, half_profiles, folder, n_draws=1000, log=print):
                         for lab in per["dataset"]]
     per["n_voxels"] = [maps[lab].sel.size for lab in per["dataset"]]
     per["share_of_cortex"] = [maps[lab].share for lab in per["dataset"]]      # low = a run with a small mask
+    second = second_criterion(maps, contrasts, kept, sol, cbs, n_draws)
     images = {lab: {name: m.image(np.mean([m.mean(rows[h], ("half2", "half1")[h]) for h in (0, 1)], axis=0))
-                    for name, rows in (("kept", [k[lab] for k in kept]), ("random", median[lab]))}
+                    for name, rows in (("kept", [k[lab] for k in kept]),
+                                       ("connection", [k[lab] for k in second["kept"]]), ("random", median[lab]))}
               for lab, m in maps.items()}
-    return dict(per=per, summary=summary, null=null, images=images, contrasts=contrasts, maps=maps, kept=kept)
+    return dict(per=per, summary=summary, null=null, images=images, contrasts=contrasts, maps=maps, kept=kept,
+                second=second)
 
 
 # ── figure ──────────────────────────────────────────────────────────────────────────────────────────────────
 def surface_pngs(images, species_of_label, out):
-    """{(label, 'kept' | 'random'): png}: inflated surfaces of Fig. 5, one colour range per dataset."""
+    """{(label, 'kept' | 'connection' | 'random'): png}: inflated surfaces of Fig. 5, one colour range per dataset."""
     from Statistics.Group_fMRI.run_selection import profiles as sri
     from Statistics.Group_fMRI.run_selection import surfaces as srf
     files = {}
@@ -269,28 +418,33 @@ def _crop(paths):
     return [im[r[0]:r[-1] + 1, c[0]:c[-1] + 1] for im in ims] if r.size else ims
 
 
-def draw(per, null, pngs, path_no_ext, note=None):
-    """a, kept and random map of every dataset with its contrast; b, contrast of the kept runs against the draws."""
+def draw(per, null, pngs, path_no_ext, note=None, second=None):
+    """second: table of the second criterion, adds its maps and markers. a, kept and random map of every dataset with its contrast; b, contrast of the kept runs against the draws."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from Paper.analysis import paper_style as ps
     t = per.set_index("dataset")
     labels = ps.dataset_sort(list(t.index), t["species"].to_dict())
+    groups = {"kept": "selected", "random": "random"}
+    if second is not None:
+        t["contrast_connection"] = second.set_index("dataset")["contrast_connection"]
+        groups = {"kept": "selected", "connection": "one connection", "random": "random"}
+    n_g = len(groups)
     names = {lab: f"{t.loc[lab, 'species']} {ps.dataset_short(lab, t.loc[lab, 'species'])}" for lab in labels}
     with plt.rc_context(ps.PAPER_RC):
-        show = [lab for lab in labels if (lab, "kept") in pngs and (lab, "random") in pngs]
+        show = [lab for lab in labels if all((lab, g) in pngs for g in groups)]
         n_row = -(-len(show) // 2)
-        h_a, h_b = 24 * n_row, 48
+        h_a, h_b = (24 if n_g == 2 else 18) * n_row, 48
         fig = plt.figure(figsize=(ps.WIDTH_2COL, (h_a + h_b + 14) * ps.MM))
         gs = fig.add_gridspec(2 if show else 1, 1, height_ratios=[h_a, h_b] if show else None, hspace=0.12,
-                              left=0.065, right=0.995, top=0.965, bottom=0.12)
+                              left=0.065, right=0.995, top=0.965 if n_g == 2 else 0.95, bottom=0.12)
         if show:
-            ga = gs[0].subgridspec(n_row, 5, width_ratios=[1, 1, 0.08, 1, 1], wspace=0.04, hspace=0.38)
+            ga = gs[0].subgridspec(n_row, 2 * n_g + 1, width_ratios=[1] * n_g + [0.08] + [1] * n_g, wspace=0.04,
+                                   hspace=0.38 if n_g == 2 else 0.5)
             for i, lab in enumerate(show):
-                for j, (g, im) in enumerate(zip(("kept", "random"),
-                                                _crop([pngs[(lab, "kept")], pngs[(lab, "random")]]))):
-                    ax = fig.add_subplot(ga[i // 2, 3 * (i % 2) + j])
+                for j, (g, im) in enumerate(zip(groups, _crop([pngs[(lab, g)] for g in groups]))):
+                    ax = fig.add_subplot(ga[i // 2, (n_g + 1) * (i % 2) + j])
                     ax.imshow(im, interpolation="lanczos")
                     ax.axis("off")
                     ax.text(0.5, -0.04, f"{t.loc[lab, 'contrast_' + g]:.2f}", transform=ax.transAxes, ha="center",
@@ -298,16 +452,26 @@ def draw(per, null, pngs, path_no_ext, note=None):
                     if j == 0:
                         ax.text(0.0, 1.04, names[lab], transform=ax.transAxes, ha="left", va="bottom", fontsize=6)
                     if i < 2:
-                        ax.text(1.0 if j == 0 else 0.5, 1.04, ("selected", "random")[j], transform=ax.transAxes,
-                                ha="right" if j == 0 else "center", va="bottom", fontsize=6)
+                        # three maps: narrow, the name of the group goes above the name of the dataset
+                        side = j == 0 and n_g == 2
+                        ax.text(1.0 if side else 0.5, 1.04 if n_g == 2 else 1.22, groups[g], transform=ax.transAxes,
+                                ha="right" if side else "center", va="bottom", fontsize=6)
             fig.text(0.004, 0.985, "a", fontsize=ps.PANEL_LABEL_SIZE, fontweight="bold", va="top")
         ax = fig.add_subplot(gs[-1])
+        dx = 0.0 if second is None else 0.17
         for x, lab in enumerate(labels):
             c = ps.dataset_color(lab, t.loc[lab, "species"])
             ps.violin(ax, null[lab], x, ps.VIOLIN_GREY, width=0.75, alpha=0.6)
-            ax.plot(x, t.loc[lab, "contrast_kept"], ls="", marker=ps.dataset_marker(lab, t.loc[lab, "species"]),
+            ax.plot(x - dx, t.loc[lab, "contrast_kept"], ls="", marker=ps.dataset_marker(lab, t.loc[lab, "species"]),
                     ms=4.5, mfc=c if t.loc[lab, "p_random"] < 0.05 else "white", mec=c, mew=0.9, zorder=5)
+            if second is not None:
+                ax.plot(x + dx, t.loc[lab, "contrast_connection"], ls="", marker="_", ms=8, mec="black", mew=1.6,
+                        zorder=6)
         ax.axhline(0, color="#999999", lw=0.5, zorder=0)
+        if second is not None:
+            ax.plot([], [], ls="", marker="o", ms=4.5, mfc="#777777", mec="#777777", label="selected")
+            ax.plot([], [], ls="", marker="_", ms=8, mec="black", mew=1.6, label="one connection")
+            ax.legend(frameon=False, fontsize=6, loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2, borderaxespad=0)
         ax.set_xticks(range(len(labels)))
         ax.set_xticklabels([names[lab].replace(" ", "\n", 1).replace("_", "\n") for lab in labels])
         ax.set_xlim(-0.6, len(labels) - 0.4)
@@ -320,6 +484,16 @@ def draw(per, null, pngs, path_no_ext, note=None):
         out = ps.save(fig, path_no_ext)
         plt.close(fig)
     return out
+
+
+def second_caption(s):
+    return (
+        "As the figure network_contrast, with the runs kept by one connection. One connection, runs with the highest "
+        "correlation between posterior parietal and extrastriate visual cortex (Fisher z, minus the mean of all the "
+        "connections of the run), as many as the selected runs, chosen on the same half. b, Black line, contrast of "
+        f"these runs. Mean over datasets: gain over random runs {s['gain_sd_connection']:.2f} SD across runs "
+        f"(P = {s['p_connection']:.4f}); difference with the selected runs {s['difference_sd']:.2f} SD (one-sided 95% "
+        f"lower limit {s['lower_95']:.2f}, margin -{MARGIN_SD:g}).\n")
 
 
 def caption(per, summary, n_draws):
@@ -360,7 +534,7 @@ def main(argv=None):
     out = a.out or os.path.join(root, "run_network_contrast")
     folder = os.path.join(out, "maps")
     os.makedirs(folder, exist_ok=True)
-    halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth),
+    halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth, v=2),
                               a.recompute, lambda: rh.map_runs(partial(_one_run, folder), st, a.jobs, a.smooth, log), log)
     for r in table[table["excluded"] != ""].itertuples():
         log(f"    excluded: {r.label} {r.run} ({r.excluded})")
@@ -370,24 +544,45 @@ def main(argv=None):
     log(f"\nall datasets: higher with the kept runs in {s['n_datasets_higher']}/{s['n_datasets']} datasets, "
         f"{s['n_species_higher']}/{s['n_species']} species; mean gain {s['gain_sd']:+.3f} SD across runs, "
         f"P (random draws) {s['p_random']:.4f}")
+    b = res["second"]
+    v = b["summary"]
+    show = lambda t: t.to_string(index=False, float_format=lambda x: f"{x:.3f}")  # noqa: E731
+    log(f"\n== second criterion: {CONNECTION}\n" + show(b["per"]))
+    log(f"\nall datasets: gain over random runs {v['gain_sd_connection']:+.3f} SD, P {v['p_connection']:.4f}; difference "
+        f"with the selection {v['difference_sd']:+.3f} SD, one-sided 95 % lower limit {v['lower_95']:+.3f} "
+        f"(margin -{MARGIN_SD:g})\n  1. better than chance: {'yes' if v['better_than_chance'] else 'NO'}\n"
+        f"  2. not worse than the selection: {'yes' if v['not_worse'] else 'NOT SHOWN'}\n"
+        f"  -> {'the connection is ADOPTED' if v['adopted'] else 'the SELECTION STAYS'}")
+    log("\ndescriptive, groups of species written beforehand\n" + show(b["groups"]))
+    if len(b["states"]):
+        log("\ndescriptive, random runs with the same number of runs per arousal state\n" + show(b["states"]))
     with pd.ExcelWriter(os.path.join(out, "run_network_contrast.xlsx")) as xw:
         per.to_excel(xw, sheet_name="per_dataset", index=False)
         pd.DataFrame([s]).to_excel(xw, sheet_name="all_datasets", index=False)
+        b["per"].to_excel(xw, sheet_name="second_criterion", index=False)
+        pd.DataFrame([v]).to_excel(xw, sheet_name="second_all_datasets", index=False)
+        b["groups"].to_excel(xw, sheet_name="second_groups", index=False)
+        b["states"].to_excel(xw, sheet_name="second_states", index=False)
         pd.concat([pd.DataFrame(dict(dataset=lab, run=["/".join(k) for k in res["maps"][lab].keys],
                                      contrast_half1=c[:, 0], contrast_half2=c[:, 1],
                                      kept_on_half1=np.isin(np.arange(len(c)), res["kept"][0][lab]),
-                                     kept_on_half2=np.isin(np.arange(len(c)), res["kept"][1][lab])))
+                                     kept_on_half2=np.isin(np.arange(len(c)), res["kept"][1][lab]),
+                                     connection_on_half1=np.isin(np.arange(len(c)), b["kept"][0][lab]),
+                                     connection_on_half2=np.isin(np.arange(len(c)), b["kept"][1][lab])))
                    for lab, c in res["contrasts"].items()]).to_excel(xw, sheet_name="runs", index=False)
     with open(os.path.join(out, "run_network_contrast.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(log) + "\n")
     pngs = {} if a.no_surfaces else surface_pngs(res["images"], st["species_of_label"], out)
-    missing = sorted({lab for lab in res["images"] if not {(lab, "kept"), (lab, "random")} <= set(pngs)})
+    missing = sorted({lab for lab in res["images"] if not {(lab, g) for g in res["images"][lab]} <= set(pngs)})
     if missing and not a.no_surfaces:
         print(f"[WARN] no surface render, left out of panel a: {missing}")
     draw(per, res["null"], pngs, os.path.join(out, "network_contrast"))
     with open(os.path.join(out, "network_contrast_caption.txt"), "w", encoding="utf-8") as f:
         f.write(caption(per, s, a.draws))
-    print(f"\n[saved] {out}")
+    draw(per, res["null"], pngs, os.path.join(out, "network_contrast_connection"), second=b["per"])
+    with open(os.path.join(out, "network_contrast_connection_caption.txt"), "w", encoding="utf-8") as f:
+        f.write(second_caption(v))
+    print(f"\n[saved] {out}\nEND_NETWORK_CONTRAST")
 
 
 if __name__ == "__main__":

@@ -126,10 +126,9 @@ def list_runs(cb, cfg, subjects, since, now, quiet_h):
     return runs, rows
 
 
-def connections(csv, lut, regions):
-    """{connection: mean Fisher z of its hemispheric versions} among `regions`."""
+def connection_values(names, m, lut, regions):
+    """{connection: mean Fisher z of its hemispheric versions} among `regions`; m: correlation matrix of `names`."""
     from Paper.analysis.sensitivity_analysis.fmri_selection import matrices as mx
-    names, m = mx.read_matrix(csv)
     node, z, out = [mx.node_info(n, lut) for n in names], np.arctanh(np.clip(m, -0.999999, 0.999999)), {}
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
@@ -137,6 +136,11 @@ def connections(csv, lut, regions):
             if a in regions and b in regions and (a != b or ha != hb) and np.isfinite(z[i, j]):
                 out.setdefault(a + HOMO if a == b else LINK.join(sorted((a, b))), []).append(z[i, j])
     return {k: float(np.mean(v)) for k, v in out.items()}
+
+
+def connections(csv, lut, regions):
+    from Paper.analysis.sensitivity_analysis.fmri_selection import matrices as mx
+    return connection_values(*mx.read_matrix(csv), lut, regions)
 
 
 def read_all(st, listed, log):
