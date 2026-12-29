@@ -438,8 +438,9 @@ def analyse(st, half_profiles, folder, n_draws=1000, log=print):
 
 
 # ── figure ──────────────────────────────────────────────────────────────────────────────────────────────────
-def surface_pngs(images, species_of_label, out):
-    """{(label, 'kept' | 'phylo' | 'random'): png}: inflated surfaces of Fig. 5, one colour range per dataset."""
+def surface_pngs(images, st, out):
+    """{(label, 'kept' | 'phylo' | 'random'): png}: inflated surfaces of Fig. 5, maps centred as in Fig. 5, one colour
+    range per dataset."""
     from Statistics.Group_fMRI.run_selection import profiles as sri
     from Statistics.Group_fMRI.run_selection import surfaces as srf
     files = {}
@@ -449,7 +450,8 @@ def surface_pngs(images, species_of_label, out):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             nib.save(img, p)
             files.setdefault(lab, {})[g] = p
-    return srf.render_common_scale(sri, os.path.join(out, "surfaces"), files, species_of_label)[0]
+    levels = srf.mean_levels(sri, files, st["bids_configs"], st["anat_common"], st["cfg"]["ATLAS_LEVEL"])
+    return srf.render_common_scale(sri, os.path.join(out, "surfaces"), files, st["species_of_label"], levels=levels)[0]
 
 
 def _crop(paths):
@@ -547,7 +549,7 @@ def caption(per, summary, n_draws):
         "a, Retrosplenial seed map (mean Fisher z) of the selected runs and of as many random runs of the same "
         "dataset (the draw whose contrast is the median of the draws). The runs were selected on one half of their "
         "volumes and mapped on the other half (mean of the two directions). One symmetric colour range per dataset; "
-        "colours are not comparable across datasets. Number under each map, network contrast: mean Fisher z in the "
+        "colours are not comparable across datasets. Maps centred as in Fig. 5 (the contrast does not change). Number under each map, network contrast: mean Fisher z in the "
         f"network minus mean Fisher z in the rest of the cortex; for the random runs, mean of the {n_draws:,} draws. "
         f"The network is the {NETWORK_SHARE:.0%} of the cortex most correlated with the seed in the map of all runs "
         "(no selection) of the other datasets of the species"
@@ -621,7 +623,7 @@ def main(argv=None):
                    for lab, c in res["contrasts"].items()]).to_excel(xw, sheet_name="runs", index=False)
     with open(os.path.join(out, "run_network_contrast.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(log) + "\n")
-    pngs = {} if a.no_surfaces else surface_pngs(res["images"], st["species_of_label"], out)
+    pngs = {} if a.no_surfaces else surface_pngs(res["images"], st, out)
     missing = sorted({lab for lab in res["images"] if not {(lab, g) for g in res["images"][lab]} <= set(pngs)})
     if missing and not a.no_surfaces:
         print(f"[WARN] no surface render, left out of panel a: {missing}")

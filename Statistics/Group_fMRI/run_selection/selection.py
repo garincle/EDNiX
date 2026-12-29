@@ -2073,7 +2073,7 @@ def _run_selection(sri, cfg, paths, bids_configs, df_qc_by_label):
                 members_by_label=members_by_label, verbose=False)
 
     # ---- 5a / S5a: surface renders with one colour range per dataset --------
-    surface_pics, surface_ranges = {}, {}
+    surface_pics, surface_ranges, surface_levels = {}, {}, {}
     if (cfg["RENDER_SURFACE"] and cfg.get("SURFACE_COMMON_SCALE", True)
             and cfg.get("PROFILE_KIND", "seed") == "seed"):
         maps_5a = fpp.surface_maps_for_5a(all_units_index, map_index_final)
@@ -2081,9 +2081,14 @@ def _run_selection(sri, cfg, paths, bids_configs, df_qc_by_label):
             print(f"\n{'=' * 70}\n  5a / S5a: surface renders, one colour range per "
                   f"dataset\n{'=' * 70}")
             try:
+                # centred maps: mean of each map over the regions of the analysis. Display only: the 3dttest++ outputs
+                # and the selection are not changed. Empty levels = maps not centred, and the legends then say nothing
+                # about centring.
+                surface_levels = fpp.mean_levels(sri, maps_5a, bids_configs, anat_common, cfg["ATLAS_LEVEL"])
                 surface_pics, surface_ranges = fpp.render_common_scale(
                     sri, os.path.join(paths["surfaces_final"], "common_scale"), maps_5a,
-                    species_of_label, pct=cfg.get("SURFACE_COMMON_PCT", 90.0))
+                    species_of_label, pct=cfg.get("SURFACE_COMMON_PCT", 90.0),
+                    levels=surface_levels)
             except Exception as e:      # 5a then falls back to the per-map renders
                 import traceback
                 traceback.print_exc()
@@ -2108,7 +2113,8 @@ def _run_selection(sri, cfg, paths, bids_configs, df_qc_by_label):
         selections_final=selections_final, final_criterion=final_criterion,
         conv_df=conv_df, overlap_df=overlap_df, map_index=map_index,
         map_index_final=map_index_final, group_map_profiles=group_map_profiles,
-        surface_pics=surface_pics, surface_ranges=surface_ranges, run_index=run_index,
+        surface_pics=surface_pics, surface_ranges=surface_ranges,
+        surface_levels=surface_levels, run_index=run_index,
         reliability=reliability, seed_regions=list(seed_regions),
         selection_space=selection_space)
 

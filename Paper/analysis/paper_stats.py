@@ -350,7 +350,7 @@ def figure5(inp):
     from Paper.analysis.fmri_fingerprints import fingerprints as ff
     c = inp.fmri()
     maps = fpp.surface_maps_for_5a(c["all_units_index"], c["map_index_final"])
-    ranges = c.get("surface_ranges") or {}
+    ranges, levels = c.get("surface_ranges") or {}, c.get("surface_levels") or {}
     rows = []
     for lab in ff.order_labels(list(c["profiles_by_label"]), c["species_of_label"],
                                c["divergence"]):
@@ -360,14 +360,20 @@ def figure5(inp):
                          map_all=maps.get(lab, {}).get("all"),
                          map_kept_final=maps.get(lab, {}).get("kept_final"),
                          map_not_kept_final=maps.get(lab, {}).get("not_kept_final"),
+                         mean_z_all=levels.get((lab, "all"), np.nan),
+                         mean_z_kept_final=levels.get((lab, "kept_final"), np.nan),
+                         mean_z_not_kept_final=levels.get((lab, "not_kept_final"), np.nan),
                          colour_range=ranges.get(lab, np.nan)))
     t = pd.DataFrame(rows)
     lines = [f"final round {c['final_round']}; one symmetric colour range per dataset "
-             f"(+/- P{c['cfg'].get('SURFACE_COMMON_PCT', 90.0):g} of |z|, shared by its maps)"]
+             f"(+/- P{c['cfg'].get('SURFACE_COMMON_PCT', 90.0):g} of |z|, shared by its maps)"
+             + ("; maps centred, mean_z_* = mean Fisher z over the regions of the analysis, subtracted before drawing"
+                if levels else "; maps not centred")]
     lines += [f"  {r.label}: {r.n_kept_final} kept of {r.n_units} {c['cfg']['UNIT']}s; range "
-              f"+/-{r.colour_range:.3g}" for r in t.itertuples()]
+              f"+/-{r.colour_range:.3g}; mean z removed, all {r.mean_z_all:.3f}, kept {r.mean_z_kept_final:.3f}, "
+              f"not kept {r.mean_z_not_kept_final:.3f}" for r in t.itertuples()]
     return dict(tables=dict(datasets=t), lines=lines,
-                draw=dict(maps=maps, pics=c.get("surface_pics") or {}, ranges=ranges))
+                draw=dict(maps=maps, pics=c.get("surface_pics") or {}, ranges=ranges, levels=levels))
 
 
 def figure6(inp):
@@ -543,9 +549,9 @@ def supp11(inp):
     """Group seed maps of all runs (no selection), one per dataset: n runs, map path, colour range (the renders of
     Figure 5, so the colours of a dataset read the same in both figures)."""
     r = figure5(inp)
-    t = r["tables"]["datasets"][["label", "species", "n_units", "map_all", "colour_range"]]
-    lines = [r["lines"][0]] + [f"  {x.label}: all {x.n_units} runs; range +/-{x.colour_range:.3g}"
-                               for x in t.itertuples()]
+    t = r["tables"]["datasets"][["label", "species", "n_units", "map_all", "mean_z_all", "colour_range"]]
+    lines = [r["lines"][0]] + [f"  {x.label}: all {x.n_units} runs; range +/-{x.colour_range:.3g}; mean z "
+                               f"removed {x.mean_z_all:.3f}" for x in t.itertuples()]
     return dict(tables=dict(datasets=t), lines=lines, draw=r["draw"])
 
 
