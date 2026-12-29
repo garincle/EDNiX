@@ -146,7 +146,7 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert x["runs"]["phylo_on_half1"].sum() == b["n_kept"].sum()
     assert os.path.isfile(os.path.join(out, "network_contrast_phylo.png"))
     # the contrast of the group map is the mean of the contrasts of its runs
-    halves = nc.rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved="test", smooth="1.0", v=3), False, None,
+    halves = nc.rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved="test", smooth="1.0", v=3, processing=""), False, None,
                           lambda s: None)[0]
     res = nc.analyse(st, halves, os.path.join(out, "maps"), 50, lambda s: None)
     m, img = res["maps"]["H1"], res["images"]["H1"]["kept"]

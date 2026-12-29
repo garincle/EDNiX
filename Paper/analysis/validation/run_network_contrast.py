@@ -45,6 +45,13 @@ the same settings, for all the species; the runs are chosen and measured on the 
 If the weights are adopted, no measure of the kept runs can be used as evidence of a phylogenetic signal: they were
 chosen to follow the tree.
 
+PROCESSING, with or without global signal regression (GSR), fixed on 2026-12-29 before any contrast was computed. The
+processing is chosen first, on ALL the runs and without any selection (matrix_selection/gsr_20261229/gsr_selection.py,
+criterion `identity`), never on the contrast below: GSR changes the scale of the correlations, so the contrasts of the two
+processings are not compared. The selection, the reference network and the contrast are then computed inside the chosen
+processing (--processing fMRIPrep_style_GS for GSR) and the two rules above are applied to it alone. The other processing is
+run too and reported as sensitivity analysis, without any decision.
+
 Limits. A quality that lasts the whole run is kept in both halves whether it is neuronal or not; only what is uniform
 over the cortex cancels out. The reference of a species with one dataset comes from the same runs (other half): it
 measures agreement inside the dataset, not between sites. BenHamed awake / anaesthetised and the two dog datasets
@@ -563,15 +570,20 @@ def main(argv=None):
     ap.add_argument("--draws", type=int, default=1000)
     ap.add_argument("--smooth", default="auto", help="smoothSBA of the launchers: 'auto' or mm (default auto)")
     ap.add_argument("--out", help="output folder (default <root>/run_network_contrast)")
+    ap.add_argument("--processing", default="", help="second post_treatment_method of the launchers, e.g. "
+                    "fMRIPrep_style_GS (default: main processing)")
     ap.add_argument("--recompute", action="store_true", help="recompute the maps of the runs")
     ap.add_argument("--no-surfaces", action="store_true", help="no surface render (wb_command): panel b only")
     a = ap.parse_args(argv)
     log = rh.Lines(["network contrast of the selected runs, on the unused half"])
     root, st = rh.load_checked(a.root, log)
-    out = a.out or os.path.join(root, "run_network_contrast")
+    rh.PROCESSING = a.processing                                       # read by run_files, also in the forked workers
+    log(f"processing: {a.processing or 'main'}")
+    out = a.out or os.path.join(root, "run_network_contrast" + (f"_{a.processing}" if a.processing else ""))
     folder = os.path.join(out, "maps")
     os.makedirs(folder, exist_ok=True)
-    halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth, v=3),
+    halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth, v=3,
+                                                                      processing=a.processing),
                               a.recompute, lambda: rh.map_runs(partial(_one_run, folder), st, a.jobs, a.smooth, log), log)
     for r in table[table["excluded"] != ""].itertuples():
         log(f"    excluded: {r.label} {r.run} ({r.excluded})")

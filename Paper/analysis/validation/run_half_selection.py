@@ -58,6 +58,7 @@ MIN_VOLUMES_PER_HALF = 30
 MIN_R_REPRODUCED = 0.999
 SEED = 0
 MEASURES = ("rel", "conv")
+PROCESSING = ""        # "" = main processing; name of a second post_treatment_method (e.g. fMRIPrep_style_GS) = its folders
 
 
 def skey(k):
@@ -73,12 +74,14 @@ def run_files(bids_dir, key):
             if str(sri._extract_run_id(os.path.basename(p))) == str(run)]
     if len(maps) != 1:
         raise FileNotFoundError(f"{bids_dir} {key}: {len(maps)} step-11 map(s) for this run")
+    suffix = f"_{PROCESSING}" if PROCESSING else ""
+    maps = [maps[0].replace("/Stats/SBA/", f"/Stats{suffix}/SBA/")]
     seed_dir = os.path.dirname(maps[0])
     sba_dir = os.path.dirname(seed_dir)
     template_dir = os.path.dirname(os.path.dirname(sba_dir))
     root = os.path.basename(maps[0])[: -len(MAP_SUFFIX)]
     out = dict(map=maps[0],
-               residual=os.path.join(template_dir, "postprocessed_rs", root + BOLD_SUFFIX),
+               residual=os.path.join(template_dir, "postprocessed_rs" + suffix, root + BOLD_SUFFIX),
                mask=os.path.join(sba_dir, "cortical_mask_funcrsp.nii.gz"),
                seed=os.path.join(seed_dir, f"{seed}rsp.nii.gz"),
                grid=os.path.join(template_dir, "preprocessing", "BASE_SS_fMRI.nii.gz"),
