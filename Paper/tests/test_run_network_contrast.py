@@ -75,7 +75,7 @@ def test_not_worse_than_the_selection():
         _, t = nc.compare(c, kept[0], kept[1], a)
         miss.append(t["lower_95"] > 0)
         rnd = [{lab: rng.permutation(40)[:10] for lab in SP} for _ in (0, 1)]
-        worse.append(nc.compare(c, kept[0], rnd, a)[1]["lower_95"] > -nc.MARGIN_SD)
+        worse.append(nc.compare(c, kept[0], rnd, a)[1]["lower_95"] > -0.2)
     assert np.mean(miss) < 0.12 and np.mean(worse) < 0.02
     same = nc.compare(c, kept[0], kept[0], a)[1]
     assert same["difference_sd"] == pytest.approx(0) and same["se"] == pytest.approx(0)
@@ -98,20 +98,23 @@ def test_draws_within_states():
     assert set(nc.states(dict(state=STATE_HORI), m)) == {"awake"}
 
 
-def test_connections_of_a_half(tmp_path):
-    """Mean time series of the regions, correlation, mean over the hemispheric versions."""
-    import nibabel as nib
-    rng = np.random.default_rng(0)
-    df = pd.DataFrame(dict(label_id=[1, 2, 3, 4], region_name=["L_a", "R_a", "L_b", "R_b"], base_name=list("aabb"),
-                           hemisphere=["left", "right"] * 2))
-    atlas, data = np.zeros((4, 5, 2), int), rng.normal(size=(4, 5, 2, 60))
-    for k in range(4):
-        atlas[k] = k + 1
-    path = str(tmp_path / "atlas.nii.gz")
-    nib.save(nib.Nifti1Image(atlas.astype(np.int16), np.eye(4)), path)
-    c = nc.half_connections(data, atlas > 0, path, df, 1, ["A", "B"])
-    z = np.arctanh(np.corrcoef([data[k].reshape(-1, 60).mean(0) for k in range(4)]))
-    assert c["a" + nc.mc.LINK + "b"] == pytest.approx(z[:2, 2:].mean()) and c["a" + nc.mc.HOMO] == pytest.approx(z[0, 1])
+def test_phylogenetic_weights():
+    """Weights add up to 1 and favour the close species; equal when all the species are equally far."""
+    age = lambda a, b: 0.0 if a == b else 10.0 if {a, b} == {"Rat", "Mouse"} else 90.0  # noqa: E731
+    w = nc.phylo_weights("Rat", ["Mouse", "Dog", "Human"], age)
+    assert sum(w.values()) == pytest.approx(1) and w["Mouse"] > 0.8 and w["Dog"] == pytest.approx(w["Human"])
+    w = nc.phylo_weights("Dog", ["Human", "Rat"], age)
+    assert w["Human"] == pytest.approx(0.5)
+    from Statistics.Group_fMRI.run_selection import consensus as fa
+    names, prof = ["a", "b", "c"], {}
+    for lab, v in (("D", [9, 9, 9]), ("R1", [1, 0, 0]), ("R2", [3, 0, 0]), ("H", [0, 4, np.nan])):
+        prof[lab] = pd.DataFrame(dict(base_name=names, region_name=names, value=np.array(v, float)))
+    sol, old = dict(D="Dog", R1="Rat", R2="Rat", H="Human"), fa.build_consensus_pattern
+    with nc.phylogenetic_target(age):
+        x, used = fa.build_consensus_pattern(prof, names, value_col="value", exclude_label="D", zscore=False,
+                                             species_of_label=sol)
+    assert np.allclose(x, [1, 2, 0]) and used == ["H", "R1", "R2"]
+    assert fa.build_consensus_pattern is old
 
 
 def test_end_to_end(tmp_path, monkeypatch):
@@ -119,7 +122,7 @@ def test_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(base, "REGIONS", ["seed area", "PMC", "PFC", "Striate_Cx", "Insula"])
     monkeypatch.setattr(base, "SHAPE", (10, 10, 20))
     monkeypatch.setattr(nc, "MIN_VOXELS", 20)
-    monkeypatch.setattr(nc, "CONNECTION", "pfc" + nc.mc.LINK + "pmc")
+    monkeypatch.setattr(nc, "tree_ages", lambda s: lambda a, b: 0.0 if a == b else 50.0 + 10 * ("Dog" in (a, b)))
     st = base._state(str(tmp_path))
     # D1 and R1 become two datasets of one species
     st["bids_configs"][1]["species"] = st["species_of_label"]["R1"] = "Dog"
@@ -136,14 +139,14 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert per.loc["H1", "reference"] == "own runs, other half" and len(x["runs"]) == 18
     assert (per["contrast_random"] > 0).all()                 # the network is there
     assert os.path.isfile(os.path.join(out, "network_contrast.png"))
-    b, txt = x["second_criterion"].set_index("dataset"), open(os.path.join(out, "run_network_contrast.txt")).read()
+    b, txt = x["second_rule"].set_index("dataset"), open(os.path.join(out, "run_network_contrast.txt")).read()
     assert (b["n_kept"] == per["n_kept"]).all() and np.allclose(b["contrast_selection"], per["contrast_kept"])
-    assert np.allclose(b["difference_sd"], b["gain_sd_connection"] - b["gain_sd_selection"], atol=0.1)
-    assert ("ADOPTED" in txt) != ("SELECTION STAYS" in txt)
-    assert x["runs"]["connection_on_half1"].sum() == b["n_kept"].sum()
-    assert os.path.isfile(os.path.join(out, "network_contrast_connection.png"))
+    assert np.allclose(b["difference_sd"], b["gain_sd_phylo"] - b["gain_sd_selection"], atol=0.1)
+    assert ("ADOPTED" in txt) != ("EQUAL WEIGHTS STAY" in txt)
+    assert x["runs"]["phylo_on_half1"].sum() == b["n_kept"].sum()
+    assert os.path.isfile(os.path.join(out, "network_contrast_phylo.png"))
     # the contrast of the group map is the mean of the contrasts of its runs
-    halves = nc.rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved="test", smooth="1.0", v=2), False, None,
+    halves = nc.rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved="test", smooth="1.0", v=3), False, None,
                           lambda s: None)[0]
     res = nc.analyse(st, halves, os.path.join(out, "maps"), 50, lambda s: None)
     m, img = res["maps"]["H1"], res["images"]["H1"]["kept"]

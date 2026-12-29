@@ -26,22 +26,24 @@ Per dataset: contrast of the kept runs, mean contrast of the draws, their differ
 high. All datasets: ONE P, on the mean over datasets of (contrast - mean of the draws) / SD across runs, so that a
 dataset with a strong signal does not weigh more. The result is reported whatever it is.
 
-SECOND CRITERION, rules fixed on 2026-12-28 before any contrast was computed. Can one connection replace the
-selection? The runs are ranked, within their dataset, by CONNECTION (posterior parietal <> extrastriate visual cortex,
-mean Fisher z of its hemispheric versions minus the mean of all the connections of the run), computed on the half that
-the selection uses, and as many runs as the selection are kept. They are measured as above, on the other half.
-  adopted if BOTH, on all datasets together:
+SECOND RULE, fixed on 2026-12-29 before any contrast was computed (it replaces the test of one connection, planned on
+2026-12-28 and never run). Should the close species weigh more in the target of the selection? Present rule: median of the
+other species. Second rule: profile predicted for the species from the others by a Brownian model on the dated tree of the
+article (TREE_PATH), mean not known: weights C^-1 c + C^-1 1 (1 - 1' C^-1 c) / (1' C^-1 1), C = shared time between the
+other species, c = shared time with the species left out. No parameter is fitted. Everything else is the same code and
+the same settings, for all the species; the runs are chosen and measured on the same halves as above.
+  adopted, for ALL the species, if BOTH, on all datasets together:
     1. better than chance: P (random draws) <= 0.05
-    2. not worse than the selection: the lower limit of the one-sided 95 % interval of (contrast with the connection -
-       contrast with the selection) / SD across runs, mean over datasets, is above -MARGIN_SD = -0.2 (a small effect,
-       Cohen 1988). Standard error from the runs, grouped by animal
-  otherwise the selection stays, also when the interval is too wide to conclude.
-  Condition 2 does not suppose that the selection is good: a poor selection is easy to equal, hence condition 1.
-  descriptive only, no decision: every dataset; the two groups of species of PATTERN_GROUPS (expectation of the author,
-  from the maps of the earlier selection, written before this analysis: the pattern of human and dog may differ); draws that keep the number of runs per arousal state, for the
-  datasets that mix states, because both criteria could sort the states and not the quality of the runs.
-The connection was picked on provisional outputs of the same relaunch, for its relation with the score of the
-selection (run_matrix_criterion.py), on whole runs: the runs are chosen on independent halves, the connection is not.
+    2. better than equal weights: the lower limit of the one-sided 95 % interval of (contrast with the phylogenetic
+       weights - contrast with equal weights) / SD across runs, mean over datasets, is above 0. Standard error from the
+       runs, grouped by animal
+  otherwise equal weights stay: the simpler rule is kept unless the other one is shown to be better.
+  descriptive only, no decision: every dataset (dog and human with their own interval); the two groups of species of
+  PATTERN_GROUPS (expectation of the author, from the maps of the earlier selection, written before this analysis: the
+  pattern of human and dog may differ); draws that keep the number of runs per arousal state, for the datasets that mix
+  states, because both rules could sort the states and not the quality of the runs.
+If the weights are adopted, no measure of the kept runs can be used as evidence of a phylogenetic signal: they were
+chosen to follow the tree.
 
 Limits. A quality that lasts the whole run is kept in both halves whether it is neuronal or not; only what is uniform
 over the cortex cancels out. The reference of a species with one dataset comes from the same runs (other half): it
@@ -55,11 +57,11 @@ directions), one colour range per dataset. The random map is the draw whose cont
     python Paper/analysis/validation/run_network_contrast.py ROOT --jobs 8   # another selection root
     python Paper/analysis/validation/run_network_contrast.py ROOT --no-surfaces   # numbers only
 Outputs, in <ROOT>/run_network_contrast/ (or --out): run_network_contrast.txt, .xlsx, network_contrast.pdf / .png
-with its caption (network_contrast_caption.txt), network_contrast_connection.pdf / .png (the same with the runs kept by
-the connection) with its caption, maps/ (one .npz per run, reused unless --recompute), group_maps/.
+with its caption (network_contrast_caption.txt), network_contrast_phylo.pdf / .png (the same with the runs kept
+with the phylogenetic weights) with its caption, maps/ (one .npz per run, reused unless --recompute), group_maps/.
 """
 import argparse
-import json
+import contextlib
 import os
 import re
 import sys
@@ -74,7 +76,6 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from Paper.analysis.validation import run_half_selection as rh  # noqa: E402
-from Paper.analysis.validation import run_matrix_criterion as mc  # noqa: E402
 
 NETWORK_SHARE = 0.20
 SEED_MARGIN_FWHM = 2.0
@@ -82,8 +83,6 @@ CORTICAL_LOBES = ("Frontal_lobe", "Insular_lobe", "Temporal_lobe", "Parietal_lob
                   "Periarchicortex")
 MIN_VOXELS = 50
 SEED = 0
-CONNECTION = "posterior_parietal_cortex" + mc.LINK + "visual_pre_and_extra_striate_cortex"
-MARGIN_SD = 0.2
 PATTERN_GROUPS = {"shared pattern": ("Mouse", "Rat", "Mouselemur", "Marmoset", "Macaque"),
                   "maybe different": ("Human", "Dog")}            # by species
 
@@ -107,14 +106,12 @@ def _one_run(folder, job):
     cut = run["n"] // 2
     r = [rh.seed_map(run["brain"][s], run["ts"][s]) for s in (slice(0, cut), slice(cut, None), slice(None))]
     label_df = rh.read_labels(cb)
-    conn = [half_connections(run["data"][..., s], run["mask"], files["atlas"], label_df, cfg["ATLAS_LEVEL"],
-                             spaces["selection"]) for s in (slice(0, cut), slice(cut, None))]
     path = map_file(folder, lab, key)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     np.savez(path, half1=r[0].astype(np.float32), half2=r[1].astype(np.float32), whole=r[2].astype(np.float32),
              vox=np.flatnonzero(run["mask"]).astype(np.int32), shape=np.array(run["mask"].shape),
              affine=run["affine"], seed=np.flatnonzero(run["seed"]).astype(np.int32), fwhm=float(fwhm or 0.0),
-             atlas=files["atlas"], connections=json.dumps(conn), bold=os.path.basename(files["map"]))
+             atlas=files["atlas"], bold=os.path.basename(files["map"]))
     prof = tuple(rh.channel_profile(rh.map_image(m, run["mask"], run["affine"]), files["atlas"], label_df, cfg,
                                     spaces) for m in r[:2])
     return lab, key, prof, dict(label=lab, run="/".join(rh.skey(key)), n_volumes=run["n"], fwhm_mm=fwhm,
@@ -124,18 +121,6 @@ def _one_run(folder, job):
 def read_atlas(atlas_path, level):
     a = np.rint(np.squeeze(nib.load(atlas_path).get_fdata())).astype(int)
     return a[..., level - 1] if a.ndim == 4 else a
-
-
-def half_connections(data, mask, atlas_path, label_df, level, regions):
-    """{connection: Fisher z} between the mean time series of the regions (not smoothed), named as in step 10."""
-    a, x = read_atlas(atlas_path, level)[mask], data[mask]
-    lab = [r for r in label_df.itertuples() if np.any(a == int(r.label_id))]
-    ts = np.array([x[a == int(r.label_id)].mean(0) for r in lab], np.float64)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        m = np.corrcoef(ts)
-    names = [str(r.region_name) for r in lab]
-    lut = {str(r.region_name): (r.base_name, r.hemisphere) for r in lab}
-    return mc.connection_values(names, m, lut, {str(r).lower().strip() for r in regions})
 
 
 def cortical_voxels(atlas_path, label_df, level):
@@ -155,7 +140,7 @@ class Maps:
         self.files = [map_file(folder, label, k) for k in self.keys]
         with np.load(self.files[0]) as f:
             self.shape, self.affine, self.atlas = tuple(f["shape"]), f["affine"], str(f["atlas"])
-        self.connections, self.bold = [], []
+        self.bold = []
         seed, n_in, fwhm = np.zeros(self.shape, bool), np.zeros(int(np.prod(self.shape)), int), 0.0
         for p in self.files:
             with np.load(p) as f:
@@ -164,7 +149,6 @@ class Maps:
                 n_in[f["vox"]] += 1
                 seed.ravel()[f["seed"]] = True
                 fwhm = max(fwhm, float(f["fwhm"]))
-                self.connections.append(json.loads(str(f["connections"])))
                 self.bold.append(str(f["bold"]))
         far = distance_transform_edt(~seed, sampling=np.sqrt((self.affine[:3, :3] ** 2).sum(0)))
         # voxels present in every run, so that the contrast of the group map is the mean of those of the runs
@@ -279,18 +263,67 @@ def evaluate(contrasts, kept, species_of_label, n_draws=1000, seed=SEED, strata=
                      n_species=len(by_sp), n_species_higher=int((by_sp > 0).sum())), null, median
 
 
-# ── second criterion: one connection ────────────────────────────────────────────────────────────────────────
-def kept_by_connection(maps, kept):
-    """As `kept`, the runs with the highest CONNECTION on each half (mean of the connections of the run removed)."""
-    out = []
-    for h in (0, 1):
-        X, names = mc.edge_arrays({lab: {i: (None, c[h]) for i, c in enumerate(m.connections)}
-                                   for lab, m in maps.items()})
-        if CONNECTION not in names:
-            raise RuntimeError(f"{CONNECTION!r} is not available in every run")
-        j = names.index(CONNECTION)
-        out.append({lab: np.argsort(-x[:, j], kind="stable")[: len(kept[h][lab])] for lab, x in X.items()})
-    return out
+# ── second rule: phylogenetic weights ───────────────────────────────────────────────────────────────────────
+def phylo_weights(species, others, age):
+    """{other species: weight} of the Brownian prediction of `species`; age(a, b): age of the common ancestor."""
+    root = max(age(a, b) for a in [species, *others] for b in [species, *others])
+    C = np.array([[root - age(a, b) for b in others] for a in others], float)
+    c = np.array([root - age(species, b) for b in others], float)
+    one = np.ones(len(others))
+    ci, co = np.linalg.solve(C, c), np.linalg.solve(C, one)
+    return dict(zip(others, ci + co * (1 - one @ ci) / (one @ co)))
+
+
+def phylo_target(age):
+    """Function with the signature of consensus.build_consensus_pattern, species weighted by phylo_weights."""
+    from Statistics.Group_fMRI.run_selection import consensus as fa
+
+    def build(species_profiles, common_base_names, value_col="median_r", exclude_label=None, zscore=True,
+              threshold_abs=None, species_of_label=None, verbose=True):
+        if threshold_abs is not None or not species_of_label or exclude_label is None:
+            raise RuntimeError("needs LEAVE_ONE_OUT = True and THRESHOLD_ABS = None")
+        out, by, used = species_of_label[exclude_label], {}, []
+        for lab, prof in sorted(species_profiles.items()):
+            v = fa._ordered_common_values(prof, common_base_names, value_col)
+            if species_of_label[lab] != out and np.isfinite(v).any():
+                by.setdefault(species_of_label[lab], []).append(fa._normalize_values(v, zscore))
+                used.append(lab)
+        if not by:                                                     # same answer as the original function
+            return np.full(len(common_base_names), np.nan), []
+        names = sorted(by)
+        x = np.array([np.nanmedian(np.vstack(by[s]), axis=0) for s in names])
+        target = np.full(x.shape[1], np.nan)
+        for j in range(x.shape[1]):                                    # a species without this value: weights again
+            ok = np.isfinite(x[:, j])
+            if ok.any():
+                here = [s for s, o in zip(names, ok) if o]
+                w = phylo_weights(out, here, age)
+                target[j] = x[ok, j] @ np.array([w[s] for s in here])
+        return target, used
+    return build
+
+
+def tree_ages(st):
+    """age(a, b) of the common ancestor of two species, from the dated tree of the article."""
+    from Paper.analysis.fmri_fingerprints import phylo
+    from Statistics.Group_fMRI.run_selection.selection import CONFIG
+    tree, tips = st["cfg"].get("TREE_PATH"), CONFIG["SPECIES_TO_TREE_TIP"]
+    if not tree or not os.path.isfile(tree):
+        raise RuntimeError(f"dated tree not found: {tree}")
+    species = sorted(set(st["species_of_label"].values()))
+    phylo.use_newick_tree(tree, {s: tips[s] for s in species})
+    return phylo.mrca_age
+
+
+@contextlib.contextmanager
+def phylogenetic_target(age):
+    from Statistics.Group_fMRI.run_selection import consensus as fa
+    old = fa.build_consensus_pattern
+    try:
+        fa.build_consensus_pattern = phylo_target(age)
+        yield
+    finally:
+        fa.build_consensus_pattern = old
 
 
 def compare(contrasts, first, second, animals):
@@ -336,24 +369,23 @@ def group_of(species):
     return next((g for g, members in PATTERN_GROUPS.items() if species in members), "not classified")
 
 
-def second_criterion(maps, contrasts, kept, sol, cbs, n_draws):
-    """dict(per, summary, median, kept, groups, states)."""
-    conn = kept_by_connection(maps, kept)
-    per, summary, _, median = evaluate(contrasts, conn, sol, n_draws)
-    diff, total = compare(contrasts, kept, conn, {lab: animals_of(cbs[lab], m) for lab, m in maps.items()})
+def second_rule(maps, contrasts, kept, alt, sol, cbs, n_draws):
+    """dict(per, summary, median, kept, groups, states). alt: as `kept`, runs of the second rule."""
+    per, summary, _, median = evaluate(contrasts, alt, sol, n_draws)
+    diff, total = compare(contrasts, kept, alt, {lab: animals_of(cbs[lab], m) for lab, m in maps.items()})
     first = evaluate(contrasts, kept, sol, n_draws)[0]
     t = pd.DataFrame(dict(dataset=per["dataset"], species=per["species"], n_runs=per["n_runs"], n_kept=per["n_kept"],
                           group=[group_of(x) for x in per["species"]], contrast_random=per["contrast_random"],
-                          contrast_selection=first["contrast_kept"], contrast_connection=per["contrast_kept"],
-                          gain_sd_selection=first["gain_sd"], gain_sd_connection=per["gain_sd"],
-                          p_selection=first["p_random"], p_connection=per["p_random"])).merge(diff, on="dataset")
+                          contrast_selection=first["contrast_kept"], contrast_phylo=per["contrast_kept"],
+                          gain_sd_selection=first["gain_sd"], gain_sd_phylo=per["gain_sd"],
+                          p_selection=first["p_random"], p_phylo=per["p_random"])).merge(diff, on="dataset")
     groups = t.groupby("group").agg(datasets=("dataset", "size"), gain_sd_selection=("gain_sd_selection", "mean"),
-                                    gain_sd_connection=("gain_sd_connection", "mean"),
+                                    gain_sd_phylo=("gain_sd_phylo", "mean"),
                                     difference_sd=("difference_sd", "mean")).reset_index()
     state = {lab: states(cbs[lab], m) for lab, m in maps.items()}
     mixed = {lab: s for lab, s in state.items() if len(set(s)) > 1}
     rows = []
-    for name, k in (("selection", kept), ("connection", conn)):
+    for name, k in (("selection", kept), ("phylo", alt)):
         if not mixed:
             break
         e = evaluate({lab: contrasts[lab] for lab in mixed}, k, sol, n_draws, strata=mixed)[0].set_index("dataset")
@@ -362,31 +394,37 @@ def second_criterion(maps, contrasts, kept, sol, cbs, n_draws):
                       runs="; ".join(f"{x} {np.sum(s == x)}" for x in np.unique(s)),
                       kept="; ".join(f"{x} {np.mean([np.sum(s[k[h][lab]] == x) for h in (0, 1)]):g}"
                                      for x in np.unique(s))) for lab, s in mixed.items()]
-    total.update(gain_sd_connection=summary["gain_sd"], p_connection=summary["p_random"], margin_sd=MARGIN_SD,
-                 better_than_chance=summary["p_random"] <= 0.05, not_worse=bool(total["lower_95"] > -MARGIN_SD))
-    total["adopted"] = total["better_than_chance"] and total["not_worse"]
-    return dict(per=t, summary=total, median=median, kept=conn, groups=groups, states=pd.DataFrame(rows))
+    total.update(gain_sd_phylo=summary["gain_sd"], p_phylo=summary["p_random"],
+                 better_than_chance=summary["p_random"] <= 0.05, better_than_equal=bool(total["lower_95"] > 0))
+    total["adopted"] = total["better_than_chance"] and total["better_than_equal"]
+    return dict(per=t, summary=total, median=median, kept=alt, groups=groups, states=pd.DataFrame(rows))
 
 
 def analyse(st, half_profiles, folder, n_draws=1000, log=print):
-    """dict(per, summary, null, images {label: {'kept' | 'connection' | 'random': image}}, second, ...)."""
+    """dict(per, summary, null, images {label: {'kept' | 'phylo' | 'random': image}}, second, ...)."""
     sol, level = st["species_of_label"], st["cfg"]["ATLAS_LEVEL"]
     cbs = {c["label"]: c for c in st["bids_configs"]}
     maps = {lab: Maps(folder, lab, list(p), rh.read_labels(cbs[lab]), level)
             for lab, p in sorted(half_profiles.items())}
     refs = references(maps, sol)
     contrasts = {lab: run_contrasts(m, refs[lab]) for lab, m in maps.items()}
-    kept = [{lab: np.array([maps[lab].keys.index(k) for k in sel[lab]]) for lab in maps}
-            for sel in rh.kept_by_half(st, half_profiles, log)]
+    rows_of = lambda sels: [{lab: np.array([maps[lab].keys.index(k) for k in sel[lab]]) for lab in maps}  # noqa: E731
+                            for sel in sels]
+    kept, age = rows_of(rh.kept_by_half(st, half_profiles, log)), tree_ages(st)
+    names = sorted({sol[lab] for lab in maps})
+    log("  phylogenetic weights: " + "; ".join(f"{s} from " + ", ".join(f"{o} {w:.2f}" for o, w in phylo_weights(
+        s, [o for o in names if o != s], age).items()) for s in names))
+    with phylogenetic_target(age):
+        kept_phylo = rows_of(rh.kept_by_half(st, half_profiles, log))
     per, summary, null, median = evaluate(contrasts, kept, sol, n_draws)
     per["reference"] = [" + ".join(refs[lab][2]) if refs[lab][2] != [lab] else "own runs, other half"
                         for lab in per["dataset"]]
     per["n_voxels"] = [maps[lab].sel.size for lab in per["dataset"]]
     per["share_of_cortex"] = [maps[lab].share for lab in per["dataset"]]      # low = a run with a small mask
-    second = second_criterion(maps, contrasts, kept, sol, cbs, n_draws)
+    second = second_rule(maps, contrasts, kept, kept_phylo, sol, cbs, n_draws)
     images = {lab: {name: m.image(np.mean([m.mean(rows[h], ("half2", "half1")[h]) for h in (0, 1)], axis=0))
                     for name, rows in (("kept", [k[lab] for k in kept]),
-                                       ("connection", [k[lab] for k in second["kept"]]), ("random", median[lab]))}
+                                       ("phylo", [k[lab] for k in second["kept"]]), ("random", median[lab]))}
               for lab, m in maps.items()}
     return dict(per=per, summary=summary, null=null, images=images, contrasts=contrasts, maps=maps, kept=kept,
                 second=second)
@@ -394,7 +432,7 @@ def analyse(st, half_profiles, folder, n_draws=1000, log=print):
 
 # ── figure ──────────────────────────────────────────────────────────────────────────────────────────────────
 def surface_pngs(images, species_of_label, out):
-    """{(label, 'kept' | 'connection' | 'random'): png}: inflated surfaces of Fig. 5, one colour range per dataset."""
+    """{(label, 'kept' | 'phylo' | 'random'): png}: inflated surfaces of Fig. 5, one colour range per dataset."""
     from Statistics.Group_fMRI.run_selection import profiles as sri
     from Statistics.Group_fMRI.run_selection import surfaces as srf
     files = {}
@@ -428,8 +466,8 @@ def draw(per, null, pngs, path_no_ext, note=None, second=None):
     labels = ps.dataset_sort(list(t.index), t["species"].to_dict())
     groups = {"kept": "selected", "random": "random"}
     if second is not None:
-        t["contrast_connection"] = second.set_index("dataset")["contrast_connection"]
-        groups = {"kept": "selected", "connection": "one connection", "random": "random"}
+        t["contrast_phylo"] = second.set_index("dataset")["contrast_phylo"]
+        groups = {"kept": "selected", "phylo": "phylogenetic weights", "random": "random"}
     n_g = len(groups)
     names = {lab: f"{t.loc[lab, 'species']} {ps.dataset_short(lab, t.loc[lab, 'species'])}" for lab in labels}
     with plt.rc_context(ps.PAPER_RC):
@@ -465,12 +503,12 @@ def draw(per, null, pngs, path_no_ext, note=None, second=None):
             ax.plot(x - dx, t.loc[lab, "contrast_kept"], ls="", marker=ps.dataset_marker(lab, t.loc[lab, "species"]),
                     ms=4.5, mfc=c if t.loc[lab, "p_random"] < 0.05 else "white", mec=c, mew=0.9, zorder=5)
             if second is not None:
-                ax.plot(x + dx, t.loc[lab, "contrast_connection"], ls="", marker="_", ms=8, mec="black", mew=1.6,
+                ax.plot(x + dx, t.loc[lab, "contrast_phylo"], ls="", marker="_", ms=8, mec="black", mew=1.6,
                         zorder=6)
         ax.axhline(0, color="#999999", lw=0.5, zorder=0)
         if second is not None:
             ax.plot([], [], ls="", marker="o", ms=4.5, mfc="#777777", mec="#777777", label="selected")
-            ax.plot([], [], ls="", marker="_", ms=8, mec="black", mew=1.6, label="one connection")
+            ax.plot([], [], ls="", marker="_", ms=8, mec="black", mew=1.6, label="phylogenetic weights")
             ax.legend(frameon=False, fontsize=6, loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2, borderaxespad=0)
         ax.set_xticks(range(len(labels)))
         ax.set_xticklabels([names[lab].replace(" ", "\n", 1).replace("_", "\n") for lab in labels])
@@ -488,12 +526,11 @@ def draw(per, null, pngs, path_no_ext, note=None, second=None):
 
 def second_caption(s):
     return (
-        "As the figure network_contrast, with the runs kept by one connection. One connection, runs with the highest "
-        "correlation between posterior parietal and extrastriate visual cortex (Fisher z, minus the mean of all the "
-        "connections of the run), as many as the selected runs, chosen on the same half. b, Black line, contrast of "
-        f"these runs. Mean over datasets: gain over random runs {s['gain_sd_connection']:.2f} SD across runs "
-        f"(P = {s['p_connection']:.4f}); difference with the selected runs {s['difference_sd']:.2f} SD (one-sided 95% "
-        f"lower limit {s['lower_95']:.2f}, margin -{MARGIN_SD:g}).\n")
+        "As the figure network_contrast, with the runs selected with phylogenetic weights: same selection, but the "
+        "target of a species is the profile predicted from the other species by a Brownian model on the dated tree, "
+        "instead of their median. b, Black line, contrast of these runs. Mean over datasets: gain over random runs "
+        f"{s['gain_sd_phylo']:.2f} SD across runs (P = {s['p_phylo']:.4f}); difference with equal weights "
+        f"{s['difference_sd']:.2f} SD (one-sided 95% lower limit {s['lower_95']:.2f}).\n")
 
 
 def caption(per, summary, n_draws):
@@ -534,7 +571,7 @@ def main(argv=None):
     out = a.out or os.path.join(root, "run_network_contrast")
     folder = os.path.join(out, "maps")
     os.makedirs(folder, exist_ok=True)
-    halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth, v=2),
+    halves, table = rh.cached(os.path.join(out, "half_profiles.pkl"), dict(saved=st.get("saved"), smooth=a.smooth, v=3),
                               a.recompute, lambda: rh.map_runs(partial(_one_run, folder), st, a.jobs, a.smooth, log), log)
     for r in table[table["excluded"] != ""].itertuples():
         log(f"    excluded: {r.label} {r.run} ({r.excluded})")
@@ -547,19 +584,19 @@ def main(argv=None):
     b = res["second"]
     v = b["summary"]
     show = lambda t: t.to_string(index=False, float_format=lambda x: f"{x:.3f}")  # noqa: E731
-    log(f"\n== second criterion: {CONNECTION}\n" + show(b["per"]))
-    log(f"\nall datasets: gain over random runs {v['gain_sd_connection']:+.3f} SD, P {v['p_connection']:.4f}; difference "
-        f"with the selection {v['difference_sd']:+.3f} SD, one-sided 95 % lower limit {v['lower_95']:+.3f} "
-        f"(margin -{MARGIN_SD:g})\n  1. better than chance: {'yes' if v['better_than_chance'] else 'NO'}\n"
-        f"  2. not worse than the selection: {'yes' if v['not_worse'] else 'NOT SHOWN'}\n"
-        f"  -> {'the connection is ADOPTED' if v['adopted'] else 'the SELECTION STAYS'}")
+    log("\n== second rule: phylogenetic weights\n" + show(b["per"]))
+    log(f"\nall datasets: gain over random runs {v['gain_sd_phylo']:+.3f} SD, P {v['p_phylo']:.4f}; difference "
+        f"with equal weights {v['difference_sd']:+.3f} SD, one-sided 95 % lower limit {v['lower_95']:+.3f}\n"
+        f"  1. better than chance: {'yes' if v['better_than_chance'] else 'NO'}\n"
+        f"  2. better than equal weights: {'yes' if v['better_than_equal'] else 'NOT SHOWN'}\n"
+        f"  -> {'phylogenetic weights ADOPTED' if v['adopted'] else 'EQUAL WEIGHTS STAY'}")
     log("\ndescriptive, groups of species written beforehand\n" + show(b["groups"]))
     if len(b["states"]):
         log("\ndescriptive, random runs with the same number of runs per arousal state\n" + show(b["states"]))
     with pd.ExcelWriter(os.path.join(out, "run_network_contrast.xlsx")) as xw:
         per.to_excel(xw, sheet_name="per_dataset", index=False)
         pd.DataFrame([s]).to_excel(xw, sheet_name="all_datasets", index=False)
-        b["per"].to_excel(xw, sheet_name="second_criterion", index=False)
+        b["per"].to_excel(xw, sheet_name="second_rule", index=False)
         pd.DataFrame([v]).to_excel(xw, sheet_name="second_all_datasets", index=False)
         b["groups"].to_excel(xw, sheet_name="second_groups", index=False)
         b["states"].to_excel(xw, sheet_name="second_states", index=False)
@@ -567,8 +604,8 @@ def main(argv=None):
                                      contrast_half1=c[:, 0], contrast_half2=c[:, 1],
                                      kept_on_half1=np.isin(np.arange(len(c)), res["kept"][0][lab]),
                                      kept_on_half2=np.isin(np.arange(len(c)), res["kept"][1][lab]),
-                                     connection_on_half1=np.isin(np.arange(len(c)), b["kept"][0][lab]),
-                                     connection_on_half2=np.isin(np.arange(len(c)), b["kept"][1][lab])))
+                                     phylo_on_half1=np.isin(np.arange(len(c)), b["kept"][0][lab]),
+                                     phylo_on_half2=np.isin(np.arange(len(c)), b["kept"][1][lab])))
                    for lab, c in res["contrasts"].items()]).to_excel(xw, sheet_name="runs", index=False)
     with open(os.path.join(out, "run_network_contrast.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(log) + "\n")
@@ -579,8 +616,8 @@ def main(argv=None):
     draw(per, res["null"], pngs, os.path.join(out, "network_contrast"))
     with open(os.path.join(out, "network_contrast_caption.txt"), "w", encoding="utf-8") as f:
         f.write(caption(per, s, a.draws))
-    draw(per, res["null"], pngs, os.path.join(out, "network_contrast_connection"), second=b["per"])
-    with open(os.path.join(out, "network_contrast_connection_caption.txt"), "w", encoding="utf-8") as f:
+    draw(per, res["null"], pngs, os.path.join(out, "network_contrast_phylo"), second=b["per"])
+    with open(os.path.join(out, "network_contrast_phylo_caption.txt"), "w", encoding="utf-8") as f:
         f.write(second_caption(v))
     print(f"\n[saved] {out}\nEND_NETWORK_CONTRAST")
 
