@@ -1306,6 +1306,7 @@ def _run_figures(sri, st):
                         df_qc_by_label=df_qc_by_label,
                         divergence=dict(fa.DIVERGENCE_TIME_MYA),
                         surface_pics=st["surface_pics"], surface_ranges=st["surface_ranges"],
+                        surface_levels=st.get("surface_levels"),
                         run_index=st["run_index"], anat_common=st["anat_common"])
                 except Exception as e:
                     import traceback

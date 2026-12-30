@@ -164,3 +164,24 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert np.isfinite(x["all_datasets"]["gain_other_half"]).all()
     txt = open(os.path.join(out, "run_half_selection.txt")).read()
     assert "run profiles read from" in txt and "3/3 saved selections" in txt
+
+
+def test_run_files_of_a_second_processing(tmp_path, monkeypatch):
+    """PROCESSING reads the map, the seed, the mask and the residual of the suffixed folders, and nothing of the main ones."""
+    edx = tmp_path / "sub-1" / "ses-1" / "func" / "templates" / "EDNiX"
+    root = "sub-1_ses-1_task-rest_run-1_bold"
+    names = ["labels/1_seg-EDNIxCSCLR_dseg.nii.gz", "preprocessing/BASE_SS_fMRI.nii.gz"]
+    for suffix in ("", "_other"):
+        names += [f"Stats{suffix}/SBA/s/{root}{rh.MAP_SUFFIX}", f"Stats{suffix}/SBA/s/srsp.nii.gz",
+                  f"Stats{suffix}/SBA/cortical_mask_funcrsp.nii.gz", f"postprocessed_rs{suffix}/{root}{rh.BOLD_SUFFIX}"]
+    for n in names:
+        (edx / n).parent.mkdir(parents=True, exist_ok=True)
+        (edx / n).touch()
+    key = ("1", "1", "1", "s")
+    assert not any("_other" in p for p in rh.run_files(str(tmp_path), key).values())
+    monkeypatch.setattr(rh, "PROCESSING", "other")
+    f = rh.run_files(str(tmp_path), key)
+    assert all("_other/" in f[k] for k in ("map", "seed", "mask", "residual"))
+    os.remove(f["residual"])
+    with pytest.raises(FileNotFoundError):
+        rh.run_files(str(tmp_path), key)

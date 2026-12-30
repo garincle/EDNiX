@@ -52,6 +52,7 @@ import Paper.analysis.fmri_fingerprints.fingerprints as ff
 from Statistics.Group_fMRI.run_selection.surfaces import (  # moved verbatim, 2026-10-27
     _oversampled,
     map_paths_by_dataset,
+    mean_levels,
     opj,
     render_common_scale,
     surface_maps_for_5a)
@@ -410,15 +411,25 @@ def _surface_montage(out, labels, species_of_label, pics, groups, group_names,
     return True
 
 
+CENTRED_LEGEND = (" Each map is centred: its mean over the regions compared across species (seed region excluded) is "
+                  "subtracted. Negative values therefore indicate a correlation with the seed below the average of "
+                  "these regions, not an anticorrelation.")
+CENTRED_METHOD = (" Before the range is computed, the mean of each map over the voxels of the regions compared across "
+                  "species (EDNiX atlas, same regions in every dataset, seed region excluded) is subtracted from all "
+                  "its voxels; display only, the group statistics are not changed. Means: column mean_z_* of the "
+                  "table of Figure 5.")
+
+
 def fig5a_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep,
-                   supp_out=None):
+                   supp_out=None, levels=None):
     """Surface maps of the group seed maps, rendered in part 1 (render_common_scale,
     one colour range per dataset shared by its three maps: all runs, kept by the
     final round, same number not kept), drawn twice:
       5a  (out)      : selected | excluded, two datasets per row, mirrored
                        (excluded | selected || selected | excluded);
       S5a (supp_out) : all runs | selected | excluded, two datasets per row.
-    A map without a common-scale render falls back to its own per-map render.
+    A map without a common-scale render falls back to its own per-map render, except when the maps are centred
+    (levels {(label, group): mean removed}): the per-map renders are not, so the panel then reads 'no map'.
     Brains aligned within a dataset (one crop box), dataset names in black."""
     if not maps:
         print("  [5a] no group map -- skipped")
@@ -431,7 +442,7 @@ def fig5a_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep,
                 print(f"  [5a] [WARN] {lab}/{g}: common-scale render missing or empty "
                       f"({pics[(lab, g)]}) -- per-map render used instead")
                 pics.pop((lab, g))
-            if (lab, g) not in pics:
+            if (lab, g) not in pics and not levels:
                 fallback = _surface_png(p, keep)
                 if fallback and _valid_png(fallback):
                     pics[(lab, g)] = fallback
@@ -444,6 +455,8 @@ def fig5a_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep,
              "shared by its three maps (all runs, kept, not kept; the same images are used "
              f"in 5a and S5a) = +/- the {pct:g}th percentile of |Fisher z| over the non-zero "
              "voxels of those maps (palette RY-BC-BL).")
+    if levels:
+        scale += CENTRED_METHOD
     res = ("Ranges: " + ", ".join(f"{k} +/-{v:.3g}" for k, v in (ranges or {}).items())
            + (f". PER-MAP SCALE (common-scale render failed or disabled) for: "
               f"{', '.join(per_map)}" if per_map else "")
@@ -460,7 +473,7 @@ def fig5a_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep,
                 "kept by the final selection round; outer columns, the same number of runs "
                 "drawn from those not kept. One symmetric colour range per dataset, shared by "
                 f"its maps (± the {pct:g}th percentile of |z|); colours are not comparable "
-                "across datasets.")
+                "across datasets." + (CENTRED_LEGEND if levels else ""))
     ok = _surface_montage(out, labels, species_of_label, pics, ("kept_final", "not_kept_final"),
                           ("selected", "excluded"), per_row=per_row, mirror=True,
                           name_color="black", zoom=zoom)
@@ -507,7 +520,7 @@ def fig5a_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep,
     return dict(ranges=ranges, per_map=per_map, written=done)
 
 
-def all_runs_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep, per_row=4):
+def all_runs_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, keep, per_row=4, levels=None):
     """Supplementary figure (Clément 2026-12-07, next to the behaviour of the selection): the group seed map of ALL
     runs of every dataset (mean Fisher z of the retrosplenial seed map), on its own inflated surface, before any
     selection. Same renders as Figure 5 / S5a (one symmetric colour range per dataset, shared with its selected and
@@ -524,7 +537,7 @@ def all_runs_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, ke
             continue
         if (lab, "all") in pics and not _valid_png(pics[(lab, "all")]):
             pics.pop((lab, "all"))
-        if (lab, "all") not in pics:
+        if (lab, "all") not in pics and not levels:
             fallback = _surface_png(p, keep)
             if fallback and _valid_png(fallback):
                 pics[(lab, "all")] = fallback
@@ -540,7 +553,7 @@ def all_runs_surfaces(out, cfg, maps, pics, ranges, labels, species_of_label, ke
     legend = ("Retrosplenial seed maps of all runs. Group mean Fisher z of every run of each dataset, before the "
               "run selection, on its inflated cortical surface (lateral, medial and dorsal views). One symmetric "
               f"colour range per dataset (+/- the {pct:g}th percentile of |z|, shared with the maps of Fig. 5); "
-              "colours are not comparable across datasets.")
+              "colours are not comparable across datasets." + (CENTRED_LEGEND if levels else ""))
     _legend_txt(out, "(illustration) What do the retrosplenial seed maps of all runs look like?",
                 "Group seed map of all runs of every dataset.", "None (illustration).",
                 "Ranges: " + ", ".join(f"{k} +/-{v:.3g}" for k, v in (ranges or {}).items())
@@ -2057,7 +2070,7 @@ def make_paper_figures(*, sri, fu, cfg, paths, bids_configs, species_of_label, c
                        group_all, group_all_source, fingerprints, all_units_index,
                        map_index_final, phylo_index, df_qc_by_label, divergence,
                        surface_pics=None, surface_ranges=None, run_index=None,
-                       anat_common=None):
+                       anat_common=None, surface_levels=None):
     """Every paper panel (06_figures/Fig5, Fig6) and its supplementary twins
     S5a, S6d. surface_pics / surface_ranges: the 5a renders made in part 1;
     run_index: the regional indices of every run (part 1)."""
@@ -2093,7 +2106,7 @@ def make_paper_figures(*, sri, fu, cfg, paths, bids_configs, species_of_label, c
              surface_maps_for_5a(all_units_index, map_index_final), surface_pics or {},
              surface_ranges or {}, labels, species_of_label,
              tuple(cfg.get("SURFACE_PNG_KEEP") or ("",)),
-             supp_out=opj(sup, "S5a_surface_maps_all_selected_excluded"))
+             supp_out=opj(sup, "S5a_surface_maps_all_selected_excluded"), levels=surface_levels)
     selected_units = {}
     for lab, profs in profiles_by_label.items():
         kept = {_key(x) for x in selections_final.get(lab, [])}

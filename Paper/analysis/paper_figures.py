@@ -135,7 +135,7 @@ def figure5(res, inp, paper_dir=None):
                              sol, c["divergence"])
     p = _panel("figure5", "5a_surface_maps_selected_vs_excluded", paper_dir)
     _try("5", fpp.fig5a_surfaces, p, cfg, d["maps"], d["pics"], d["ranges"], labels, sol,
-         tuple(cfg.get("SURFACE_PNG_KEEP") or ("",)), supp_out=None)
+         tuple(cfg.get("SURFACE_PNG_KEEP") or ("",)), supp_out=None, levels=d.get("levels"))
     base = pst.out_base("figure5", paper_dir)
     ps.compose_images([_png(p)], base, letters=" ")
     return base
@@ -214,7 +214,7 @@ def supp11(res, inp, paper_dir=None):
     labels = ff.order_labels([b["label"] for b in c["bids_configs"] if b["label"] in sol], sol, c["divergence"])
     p = _panel("supp11", "all_runs_seed_maps", paper_dir)
     _try("all-runs maps", fpp.all_runs_surfaces, p, cfg, d["maps"], d["pics"], d["ranges"], labels, sol,
-         tuple(cfg.get("SURFACE_PNG_KEEP") or ("",)))
+         tuple(cfg.get("SURFACE_PNG_KEEP") or ("",)), levels=d.get("levels"))
     base = pst.out_base("supp11", paper_dir)
     ps.compose_images([_png(p)], base, letters=" ")
     return base
