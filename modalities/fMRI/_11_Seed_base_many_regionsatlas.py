@@ -21,6 +21,8 @@ opi = os.path.isfile
 from Tools import run_cmd
 from modalities.fMRI.extract_filename import extract_filename
 from modalities.fMRI import roi_erosion as roi_erosion_mod
+from modalities.fMRI._10_Correl_matrix import load_in_memory
+from nilearn._utils.niimg_conversions import check_same_fov
 
 
 #################################################################################################
@@ -124,10 +126,22 @@ def SBA(SBAspace, BASE_SS_coregistr, erod_seed, dir_prepro_orig_labels, dir_prep
                 with open(opj(direction_results, 'cortical_mask_funcrsp.json'), "w") as outfile:
                     outfile.write(json_object)
 
-                brain_masker = NiftiMasker(standardize="zscore_sample", smoothing_fwhm=(smoothSBA or None),
-                                           memory_level=0, verbose=1, t_r=TR_val,
-                                           mask_img=opj(direction_results, 'cortical_mask_funcrsp.nii.gz'))
-                brain_time_series = brain_masker.fit_transform(func_filename)
+                # The residual is read and smoothed ONCE per run and space, then shared by the brain masker and
+                # every seed (2026-12-24; before, each seed masker re-read the .nii.gz and re-smoothed the whole
+                # 4D). nilearn's maskers smooth with image.smooth_img on the full image, so the values are the
+                # same; the brain masker keeps its own smoothing if it would first resample to its mask grid.
+                func_img = load_in_memory(func_filename)
+                fwhm = (smoothSBA or None)
+                func_smoothed = image.smooth_img(func_img, fwhm) if fwhm is not None else func_img
+                mask_funcrsp = opj(direction_results, 'cortical_mask_funcrsp.nii.gz')
+                if check_same_fov(func_img, nib.load(mask_funcrsp)):
+                    brain_masker = NiftiMasker(standardize="zscore_sample", smoothing_fwhm=None,
+                                               memory_level=0, verbose=1, t_r=TR_val, mask_img=mask_funcrsp)
+                    brain_time_series = brain_masker.fit_transform(func_smoothed)
+                else:
+                    brain_masker = NiftiMasker(standardize="zscore_sample", smoothing_fwhm=fwhm,
+                                               memory_level=0, verbose=1, t_r=TR_val, mask_img=mask_funcrsp)
+                    brain_time_series = brain_masker.fit_transform(func_img)
                 print(selected_atlases)
                 print(panda_files)
                 for panda_file, atlas in zip(panda_files, selected_atlases):
@@ -237,10 +251,12 @@ def SBA(SBAspace, BASE_SS_coregistr, erod_seed, dir_prepro_orig_labels, dir_prep
                             with open(opj(direction_result_seed, Seed_name + 'rsp.json'), "w") as outfile:
                                 outfile.write(json_object)
 
+                            # labels are resampled to the data, the data are not changed: smoothing them
+                            # beforehand (func_smoothed) gives the same seed time series
                             seed_masker = NiftiLabelsMasker(labels_img=opj(direction_result_seed, Seed_name + 'rsp.nii.gz'),
-                                                            standardize='zscore_sample', resampling_target= 'data', smoothing_fwhm=(smoothSBA or None),
+                                                            standardize='zscore_sample', resampling_target= 'data', smoothing_fwhm=None,
                                                             memory_level=0, verbose=1, t_r=TR_val)
-                            seed_time_serie = seed_masker.fit_transform(func_filename)
+                            seed_time_serie = seed_masker.fit_transform(func_smoothed)
 
                             ###########################################################################################
                             ##               Perform the seed-to-voxel correlation analysis                         ##
